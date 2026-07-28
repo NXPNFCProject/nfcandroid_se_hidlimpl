@@ -82,27 +82,41 @@ size_t readConfigFile(const char* fileName, uint8_t** p_data) {
   FILE* fd = fopen(fileName, "rb");
   if (fd == nullptr) return 0;
 
-  fseek(fd, 0L, SEEK_END);
+  if (fseek(fd, 0L, SEEK_END) != 0) {
+    ALOGE("readConfigFile : fseek SEEK_END failed. errno: %d", errno);
+    if (fclose(fd) != 0) {
+      ALOGE("readConfigFile : fclose failed. errno: %d", errno);
+    }
+    return 0;
+  }
   const long file_size = ftell(fd);
   if (file_size < 0) {
     ALOGE("%s Invalid file size file_size = %zu errno: %d\n", __func__,
           file_size, errno);
-    fclose(fd);
+    if (fclose(fd) != 0) {
+      ALOGE("readConfigFile : fclose failed. errno: %d", errno);
+    }
     return 0;
   }
   if (fseek(fd, 0, SEEK_SET) != 0) {
     ALOGE("Failed to rewind file: %s", strerror(errno));
-    fclose(fd);
+    if (fclose(fd) != 0) {
+      ALOGE("readConfigFile : fclose failed. errno: %d", errno);
+    }
     return 0;
   }
 
   uint8_t* buffer = new uint8_t[file_size];
   if (!buffer) {
-    fclose(fd);
+    if (fclose(fd) != 0) {
+      ALOGE("readConfigFile : fclose failed. errno: %d", errno);
+    }
     return 0;
   }
   const size_t read = fread(buffer, file_size, 1, fd);
-  fclose(fd);
+  if (fclose(fd) != 0) {
+    ALOGE("readConfigFile : fclose failed. errno: %d", errno);
+  }
   if (read == 1) {
     *p_data = buffer;
     return file_size;

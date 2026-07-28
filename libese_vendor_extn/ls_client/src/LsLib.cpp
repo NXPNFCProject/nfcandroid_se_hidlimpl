@@ -152,7 +152,7 @@ tLSC_STATUS LsLib_SelectSemsAID() {
 *******************************************************************************/
 tLSC_STATUS LsLib_SendCmd(uint8_t ins, uint8_t p2, std::vector<uint8_t>& resp) {
   static const char fn[] = "Lsc_SendCmd";
-  tLSC_STATUS transStat = STATUS_FAILED;
+  tLSC_STATUS transStat;
   tLSC_STATUS status = STATUS_FAILED;
   phNxpLs_data cmdApdu;
   phNxpLs_data rspApdu;
@@ -404,6 +404,10 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                   .c_str());
         cmdApdu.p_data =
             static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
+        if (cmdApdu.p_data == NULL) {
+          ALOGE("Failed to allocate memory for cmd apdu");
+          return STATUS_FAILED;
+        }
         cmdApdu.p_data[0] = Os_info->Channel_Info[0].channel_id;
         memcpy(&(cmdApdu.p_data[1]), &AID_ARRAY[2], cmdApdu.len - 1);
         Os_info->isUpdaterMode = false;
@@ -414,6 +418,10 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                                            1 /* 1 byte for channel id*/);
         cmdApdu.p_data =
             static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
+        if (cmdApdu.p_data == NULL) {
+          ALOGE("Failed to allocate memory for SelectSEMS cmd apdu");
+          return STATUS_FAILED;
+        }
         cmdApdu.p_data[0] = Os_info->Channel_Info[0].channel_id;
         memcpy(&(cmdApdu.p_data[1]), SelectSEMS, sizeof(SelectSEMS));
         updaterCfg.updater_kind = SemsUpdaterKind::SEMS_MAIN;
@@ -424,6 +432,10 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       /*p_data will have channel_id (1 byte) + SelectLsc APDU*/
       cmdApdu.len = (int32_t)(sizeof(SelectLsc) + 1);
       cmdApdu.p_data = (uint8_t*)phLS_memalloc(cmdApdu.len * sizeof(uint8_t));
+      if (cmdApdu.p_data == NULL) {
+        ALOGE("Failed to allocate memory for SelectLsc cmd apdu");
+        return STATUS_FAILED;
+      }
       cmdApdu.p_data[0] = Os_info->Channel_Info[0].channel_id;
       memcpy(&(cmdApdu.p_data[1]), SelectLsc, sizeof(SelectLsc));
     }
@@ -471,6 +483,10 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       cmdApdu.len = static_cast<int32_t>(sizeof(SelectSEMSUpdater) + 1);
       cmdApdu.p_data =
           static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
+      if (cmdApdu.p_data == NULL) {
+        ALOGE("Failed to allocate memory for SelectSEMSUpdater cmd apdu");
+        return STATUS_FAILED;
+      }
       cmdApdu.p_data[0] = Os_info->Channel_Info[0].channel_id;
       memcpy(&(cmdApdu.p_data[1]), SelectSEMSUpdater,
              sizeof(SelectSEMSUpdater));
@@ -537,6 +553,10 @@ tLSC_STATUS LSC_StoreData(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
     cmdApdu.p_data =
         static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
 
+    if (cmdApdu.p_data == NULL) {
+      ALOGE("%s: Failed to allocate memory for cmd apdu", __func__);
+      return STATUS_FAILED;
+    }
     int32_t xx = 0, len = 0;
     len = StoreData[1] + 2;  //+2 offset is for tag value and length byte
     cmdApdu.p_data[xx++] =
@@ -749,10 +769,15 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
     }
   }
   if (Os_info->bytes_wrote == 0xAA) {
-    fclose(Os_info->fResp);
+    if (fclose(Os_info->fResp) != 0) {
+      ALOGE("%s: fclose fResp failed. errno: %d", fn, errno);
+    }
   }
   LSC_UpdateExeStatus(LS_SUCCESS_STATUS);
   wResult = fclose(Os_info->fp);
+  if (wResult != 0) {
+    ALOGE("%s: fclose fp failed. errno: %d", fn, errno);
+  }
   ALOGD("%s exit;End of Load Applet; wResult=%d, status=0x%x", fn, wResult,
         status);
   return status;
@@ -791,6 +816,10 @@ tLSC_STATUS LSC_Check_KeyIdentifier(Lsc_ImageInfo_t* Os_info,
   uint8_t certf_found = STATUS_FAILED;
   ALOGD("%s: enter", fn);
 
+  if (Os_info == NULL || Os_info->fp == NULL) {
+    ALOGE("%s: Invalid parameter", fn);
+    return STATUS_FAILED;
+  }
   while (!feof(Os_info->fp) && (Os_info->bytes_read < Os_info->fls_size)) {
     offset = 0x00;
     if (flag == STATUS_OKAY) {
@@ -894,6 +923,11 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
   bool isMetaDatapresent = false;
 
   ALOGD("%s: enter", fn);
+
+  if (Os_info == NULL || Os_info->fp == NULL || read_buf == NULL) {
+    ALOGE("%s: Invalid parameter", fn);
+    return STATUS_FAILED;
+  }
 
   for (wCount = 0; (wCount < 2 && !feof(Os_info->fp)); wCount++, wIndex++) {
     wResult = FSCANF_BYTE(Os_info->fp, "%2X",
@@ -1031,7 +1065,7 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                           Lsc_TranscieveInfo_t* pTranscv_Info) {
   static const char fn[] = "LSC_SendtoEse";
   bool chanl_open_cmd = false;
-  tLSC_STATUS transStat = STATUS_FAILED;
+  tLSC_STATUS transStat;
   status = STATUS_FAILED;
   phNxpLs_data cmdApdu;
   phNxpLs_data rspApdu;
@@ -1058,6 +1092,10 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
   cmdApdu.len = static_cast<int32_t>(pTranscv_Info->sSendlength);
   cmdApdu.p_data =
       static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
+  if (cmdApdu.p_data == NULL) {
+    ALOGE("%s: Failed to allocate memory for cmd apdu", __func__);
+    return STATUS_FAILED;
+  }
   memcpy(cmdApdu.p_data, pTranscv_Info->sSendData, cmdApdu.len);
 
   transStat = LSC_Transceive(&cmdApdu, &rspApdu);
@@ -1098,7 +1136,7 @@ tLSC_STATUS LSC_SendtoLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                           Lsc_TranscieveInfo_t* pTranscv_Info,
                           Ls_TagType tType) {
   static const char fn[] = "LSC_SendtoLsc";
-  tLSC_STATUS transStat = STATUS_FAILED;
+  tLSC_STATUS transStat;
   status = STATUS_FAILED;
 
   phNxpLs_data cmdApdu;
@@ -1113,7 +1151,11 @@ tLSC_STATUS LSC_SendtoLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
   cmdApdu.len = pTranscv_Info->sSendlength;
   cmdApdu.p_data =
       static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
-  memcpy(cmdApdu.p_data, pTranscv_Info->sSendData, cmdApdu.len);
+  if (cmdApdu.p_data != NULL) {
+    memcpy(cmdApdu.p_data, pTranscv_Info->sSendData, cmdApdu.len);
+  } else {
+    ALOGE("%s: Failed to allocate memory for cmd apdu", __func__);
+  }
 
   transStat = LSC_Transceive(&cmdApdu, &rspApdu);
 
@@ -1125,7 +1167,9 @@ tLSC_STATUS LSC_SendtoLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
     status = LSC_ProcessResp(Os_info, static_cast<int32_t>(rspApdu.len),
                              pTranscv_Info, tType);
   }
-  phLS_free(cmdApdu.p_data);
+  if (cmdApdu.p_data != NULL) {
+    phLS_free(cmdApdu.p_data);
+  }
   ALOGD("%s: exit: status=0x%x", fn, status);
   return status;
 }
@@ -1142,7 +1186,7 @@ tLSC_STATUS LSC_CloseChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                              Lsc_TranscieveInfo_t* pTranscv_Info) {
   static const char fn[] = "LSC_CloseChannel";
   status = STATUS_FAILED;
-  tLSC_STATUS transStat = STATUS_FAILED;
+  tLSC_STATUS transStat;
   phNxpLs_data cmdApdu;
   phNxpLs_data rspApdu;
   ALOGD("%s: enter", fn);
@@ -1161,6 +1205,10 @@ tLSC_STATUS LSC_CloseChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       cmdApdu.len = 5;
       cmdApdu.p_data =
           static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
+      if (cmdApdu.p_data == NULL) {
+        ALOGE("%s: Failed to allocate memory for cmd apdu", __func__);
+        continue;
+      }
       xx = 0;
       cmdApdu.p_data[xx++] = Os_info->Channel_Info[cnt].channel_id;
       cmdApdu.p_data[xx++] = 0x70;
@@ -1237,16 +1285,16 @@ tLSC_STATUS LSC_ProcessResp(Lsc_ImageInfo_t* image_info, int32_t recvlen,
       status = STATUS_OKAY;
     }
   } else if ((recvlen == 0x02) && (sw[0] == 0x90) && (sw[1] == 0x00)) {
-    tLSC_STATUS wStatus = STATUS_FAILED;
     ALOGE("%s: Before Write Response", fn);
-    wStatus = Write_Response_To_OutFile(image_info, RecvData, recvlen, tType);
+    tLSC_STATUS wStatus =
+        Write_Response_To_OutFile(image_info, RecvData, recvlen, tType);
     if (wStatus != STATUS_FAILED) status = STATUS_OKAY;
   } else if ((recvlen > 0x02) && (sw[0] == 0x90) && (sw[1] == 0x00)) {
-    tLSC_STATUS wStatus = STATUS_FAILED;
     ALOGE("%s: Received success response", fn);
     gpLsc_Dwnld_Context->mchannel->parse_response(RecvData, recvlen);
     ALOGE("%s: Write Response to outfile", fn);
-    wStatus = Write_Response_To_OutFile(image_info, RecvData, recvlen, tType);
+    tLSC_STATUS wStatus =
+        Write_Response_To_OutFile(image_info, RecvData, recvlen, tType);
     if (wStatus != STATUS_FAILED) status = STATUS_OKAY;
   }
 
@@ -1303,8 +1351,8 @@ tLSC_STATUS LSC_ProcessResp(Lsc_ImageInfo_t* image_info, int32_t recvlen,
 #endif
   } else if ((recvlen >= 0x02) &&
              ((sw[0] != 0x90) && (sw[0] != 0x63) && (sw[0] != 0x61))) {
-    tLSC_STATUS wStatus = STATUS_FAILED;
-    wStatus = Write_Response_To_OutFile(image_info, RecvData, recvlen, tType);
+    tLSC_STATUS wStatus =
+        Write_Response_To_OutFile(image_info, RecvData, recvlen, tType);
     ALOGD("%s: wStatus=0x%x", fn, wStatus);
   }
   ALOGD("%s: exit: status=0x%x", fn, status);
@@ -1530,8 +1578,7 @@ uint8_t Numof_lengthbytes(uint8_t* read_buf, int32_t* pLen) {
 tLSC_STATUS Write_Response_To_OutFile(Lsc_ImageInfo_t* image_info,
                                       uint8_t* RecvData, int32_t recvlen,
                                       Ls_TagType tType) {
-  tLSC_STATUS wStatus = STATUS_FAILED;
-  wStatus = STATUS_OKAY;
+  tLSC_STATUS wStatus = STATUS_OKAY;
   static const char fn[] = "Write_Response_to_OutFile";
   uint8_t tagBuffer[12] = {0x61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   int32_t tag44Len = 0;

@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2018-2020, 2023-2025 NXP
+ *  Copyright 2018-2020, 2023-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -201,9 +201,7 @@ retry:
 *******************************************************************************/
 int EseSpiTransport::Read(void* pDevHandle, uint8_t* pBuffer,
                           int nNbBytesToRead) {
-  int ret = -1;
-  ret = read((intptr_t)pDevHandle, (void*)pBuffer, (nNbBytesToRead));
-  return ret;
+  return read((intptr_t)pDevHandle, (void*)pBuffer, (nNbBytesToRead));
 }
 
 /*******************************************************************************
@@ -258,11 +256,6 @@ int EseSpiTransport::Write(void* pDevHandle, uint8_t* pBuffer,
           (retryCount < gsMaxSpiWriteRetryCnt)) {
         /*Configure retry count or timeout here,now its configured for 2*10
          * secs*/
-        if (retryCount > gsMaxSpiWriteRetryCnt) {
-          ret = -1;
-          break;
-        }
-
         retryCount++;
         /* 5ms delay to give ESE wake up delay */
         phPalEse_sleep(1000 * (GET_WAKE_UP_DELAY()));

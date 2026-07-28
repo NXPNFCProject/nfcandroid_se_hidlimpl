@@ -589,8 +589,9 @@ inline int FSCANF_BYTE(FILE* stream, const char* format, void* pVal) {
     unsigned int dwVal;
     unsigned char* pTmp = static_cast<unsigned char*>(pVal);
     Result = fscanf(stream, format, &dwVal);
-
-    (*pTmp) = static_cast<unsigned char>(dwVal & 0x000000FF);
+    if (Result == 1) {
+      (*pTmp) = static_cast<unsigned char>(dwVal & 0x000000FF);
+    }
   }
   return Result;
 }

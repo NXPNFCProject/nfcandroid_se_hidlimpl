@@ -102,8 +102,7 @@ static void printSeHalVersion() {
  ******************************************************************************/
 
 ESESTATUS phNxpEse_SetEndPoint_Cntxt(uint8_t uEndPoint) {
-  ESESTATUS status = ESESTATUS_FAILED;
-  status = phNxpEseProto7816_SetEndPoint(uEndPoint);
+  ESESTATUS status = phNxpEseProto7816_SetEndPoint(uEndPoint);
   if (status == ESESTATUS_SUCCESS) {
     nxpese_ctxt.nadInfo.nadRx = nadInfoRx_ptr[uEndPoint];
     nxpese_ctxt.nadInfo.nadTx = nadInfoTx_ptr[uEndPoint];
@@ -122,9 +121,7 @@ ESESTATUS phNxpEse_SetEndPoint_Cntxt(uint8_t uEndPoint) {
  *
  ******************************************************************************/
 ESESTATUS phNxpEse_ResetEndPoint_Cntxt(uint8_t uEndPoint) {
-  ESESTATUS status = ESESTATUS_FAILED;
-  status = phNxpEseProto7816_ResetEndPoint(uEndPoint);
-  return status;
+  return phNxpEseProto7816_ResetEndPoint(uEndPoint);
 }
 /******************************************************************************
  * Function         phNxpLog_InitializeLogLevel
@@ -145,8 +142,12 @@ void phNxpLog_InitializeLogLevel() {
   if (len > 0) {
     // let Android property override .conf variable
     unsigned debug_enabled = 0;
-    sscanf(valueStr, "%u", &debug_enabled);
-    ese_log_level = debug_enabled;
+    if (sscanf(valueStr, "%u", &debug_enabled) == 1) {
+      ese_log_level = debug_enabled;
+    } else {
+      NXP_LOG_ESE_E("%s: Failed to parse vendor.ese.debug_enabled value: %s",
+                    __func__, valueStr);
+    }
   }
 
   NXP_LOG_ESE_I("%s: level=%u", __func__, ese_log_level);
@@ -164,7 +165,7 @@ void phNxpLog_InitializeLogLevel() {
  *
  ******************************************************************************/
 ESESTATUS phNxpEse_init(phNxpEse_initParams initParams) {
-  ESESTATUS wConfigStatus = ESESTATUS_FAILED;
+  ESESTATUS wConfigStatus;
   unsigned long int num, ifsd_value = 0;
   unsigned long maxTimer = 0;
   uint8_t retry = 0;
@@ -386,7 +387,6 @@ ESESTATUS phNxpEse_open(phNxpEse_initParams initParams) {
   wSpmStatus = phNxpEse_SPM_Init(nxpese_ctxt.pDevHandle);
   if (wSpmStatus != ESESTATUS_SUCCESS) {
     NXP_LOG_ESE_E("phNxpEse_SPM_Init Failed");
-    wConfigStatus = ESESTATUS_FAILED;
     goto clean_and_return_2;
   }
   phNxpEse_memcpy(&nxpese_ctxt.initParams, &initParams,
@@ -418,7 +418,7 @@ clean_and_return_2:
  *
  ******************************************************************************/
 ESESTATUS phNxpEse_Transceive(phNxpEse_data* pCmd, phNxpEse_data* pRsp) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
 
   if ((NULL == pCmd) || (NULL == pRsp)) return ESESTATUS_INVALID_PARAMETER;
 
@@ -508,7 +508,7 @@ ESESTATUS phNxpEse_coldReset(void) {
  *                  ESESTATUS_FAILED(1)
  ******************************************************************************/
 ESESTATUS phNxpEse_reset(void) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   unsigned long maxTimer = 0;
 #ifdef SPM_INTEGRATED
   ESESTATUS wSpmStatus = ESESTATUS_SUCCESS;
@@ -764,12 +764,11 @@ ESESTATUS phNxpEse_close(ESESTATUS deInitStatus) {
  ******************************************************************************/
 ESESTATUS phNxpEse_read(uint32_t* data_len, uint8_t** pp_data) {
   ESESTATUS status = ESESTATUS_SUCCESS;
-  int ret = -1;
 
   NXP_LOG_ESE_D("%s Enter ..", __FUNCTION__);
 
-  ret = phNxpEse_readPacket(nxpese_ctxt.pDevHandle, nxpese_ctxt.p_read_buff,
-                            MAX_DATA_LEN);
+  int ret = phNxpEse_readPacket(nxpese_ctxt.pDevHandle, nxpese_ctxt.p_read_buff,
+                                MAX_DATA_LEN);
   if (ret < 0) {
     NXP_LOG_ESE_E("PAL Read status error status = %x", status);
     *data_len = 2;
@@ -836,7 +835,6 @@ static int phNxpEse_readPacket(void* pDevHandle, uint8_t* pBuffer,
       "%X ESE_POLL_TIMEOUT %2X",
       max_sof_counter, ESE_POLL_TIMEOUT);
   do {
-    ret = -1;
     ret = phPalEse_read(pDevHandle, pBuffer, 2);
     if (ret < 0) {
       /*Polling for read on spi, hence Debug log*/
@@ -1036,7 +1034,7 @@ ESESTATUS phNxpEse_WriteFrame(uint32_t data_len, uint8_t* p_data) {
     ALOGE("%s Data length causes oob write error", __FUNCTION__);
     return ESESTATUS_FAILED;
   }
-  ESESTATUS status = ESESTATUS_INVALID_PARAMETER;
+  ESESTATUS status;
   int32_t dwNoBytesWrRd = 0;
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   /* TODO where to set the nad id */
@@ -1081,9 +1079,7 @@ ESESTATUS phNxpEse_WriteFrame(uint32_t data_len, uint8_t* p_data) {
  *
  ******************************************************************************/
 ESESTATUS phNxpEse_getAtr(phNxpEse_data* pATR) {
-  ESESTATUS status = ESESTATUS_FAILED;
-  status = phNxpEseProto7816_getAtr(pATR);
-  return status;
+  return phNxpEseProto7816_getAtr(pATR);
 }
 
 /******************************************************************************

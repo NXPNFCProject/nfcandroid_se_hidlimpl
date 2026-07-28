@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2023, 2025 NXP
+ *  Copyright 2023, 2025-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -123,7 +123,7 @@ ScopedAStatus VirtualISO::isCardPresent(bool* _aidl_return) {
 
 ScopedAStatus VirtualISO::transmit(const std::vector<uint8_t>& data,
                                    std::vector<uint8_t>* _aidl_return) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   std::vector<uint8_t> result;
   phNxpEse_memset(&gsTxRxBuffer.cmdData, 0x00, sizeof(phNxpEse_data));
   phNxpEse_memset(&gsTxRxBuffer.rspData, 0x00, sizeof(phNxpEse_data));
@@ -147,8 +147,12 @@ ScopedAStatus VirtualISO::transmit(const std::vector<uint8_t>& data,
   if (status != ESESTATUS_SUCCESS) {
     LOG(ERROR) << "transmit failed!!!";
   } else {
-    result.resize(gsTxRxBuffer.rspData.len);
-    memcpy(&result[0], gsTxRxBuffer.rspData.p_data, gsTxRxBuffer.rspData.len);
+    if (NULL != gsTxRxBuffer.rspData.p_data && gsTxRxBuffer.rspData.len > 0) {
+      result.resize(gsTxRxBuffer.rspData.len);
+      memcpy(&result[0], gsTxRxBuffer.rspData.p_data, gsTxRxBuffer.rspData.len);
+    } else {
+      LOG(ERROR) << "p_data is Null or invalid len!!!";
+    }
   }
   status = phNxpEse_ResetEndPoint_Cntxt(1);
   if (status != ESESTATUS_SUCCESS) {
@@ -207,9 +211,9 @@ ScopedAStatus VirtualISO::openLogicalChannel(
     mOpenedChannels.resize(mMaxChannelCount, false);
   }
 
-  int sestatus = ISecureElement::IOERROR;
+  int sestatus;
 
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   phNxpEse_data cmdApdu;
   phNxpEse_data rspApdu;
 
@@ -219,7 +223,11 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   cmdApdu.len = manageChannelCommand.size();
   cmdApdu.p_data = (uint8_t*)phNxpEse_memalloc(manageChannelCommand.size() *
                                                sizeof(uint8_t));
-  memcpy(cmdApdu.p_data, manageChannelCommand.data(), cmdApdu.len);
+  if (NULL != cmdApdu.p_data) {
+    memcpy(cmdApdu.p_data, manageChannelCommand.data(), cmdApdu.len);
+  } else {
+    LOG(ERROR) << "openLogicalChannel failed to allocate the Memory!!!";
+  }
 
   sestatus = SESTATUS_SUCCESS;
 
@@ -238,6 +246,8 @@ ScopedAStatus VirtualISO::openLogicalChannel(
     if (sestatus != ISecureElement::IOERROR) {
       sestatus = ISecureElement::FAILED;
     }
+  } else if (NULL == rspApdu.p_data) {
+    sestatus = ISecureElement::FAILED;
   } else if (rspApdu.p_data[rspApdu.len - 2] == 0x6A &&
              rspApdu.p_data[rspApdu.len - 1] == 0x81) {
     resApduBuff.channelNumber = -1;
@@ -256,7 +266,9 @@ ScopedAStatus VirtualISO::openLogicalChannel(
 
   /*Free the allocations*/
   phNxpEse_free(cmdApdu.p_data);
-  phNxpEse_free(rspApdu.p_data);
+  if (rspApdu.p_data != NULL) {
+    phNxpEse_free(rspApdu.p_data);
+  }
 
   if (sestatus != SESTATUS_SUCCESS) {
     if (mOpenedchannelCount == 0) {
@@ -276,7 +288,6 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   }
   LOG(INFO) << "openLogicalChannel Sending selectApdu";
   sestatus = ISecureElement::IOERROR;
-  status = ESESTATUS_FAILED;
 
   phNxpEse_7816_cpdu_t cpdu;
   phNxpEse_7816_rpdu_t rpdu;
@@ -304,7 +315,11 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   cpdu.lc = aid.size();
   cpdu.le_type = 0x01;
   cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
-  memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  if (NULL != cpdu.pdata) {
+    memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  } else {
+    LOG(ERROR) << "openLogicalChannel cpdu.pdata allocation failed!!!";
+  }
   cpdu.le = 256;
 
   rpdu.len = 0x02;
@@ -397,13 +412,20 @@ ScopedAStatus VirtualISO::openBasicChannel(const std::vector<uint8_t>& aid,
   cpdu.lc = aid.size();
   cpdu.le_type = 0x01;
   cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
-  memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  if (NULL != cpdu.pdata) {
+    memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  } else {
+    LOG(ERROR) << "openBasicChannel failed to allocate the Memory!!!";
+  }
   cpdu.le = 256;
 
   rpdu.len = 0x02;
   rpdu.pdata = (uint8_t*)phNxpEse_memalloc(cpdu.le * sizeof(uint8_t));
 
   status = phNxpEse_SetEndPoint_Cntxt(1);
+  if (status != ESESTATUS_SUCCESS) {
+    LOG(ERROR) << "phNxpEse_SetEndPoint_Cntxt failed!!!";
+  }
   status = phNxpEse_7816_Transceive(&cpdu, &rpdu);
 
   int sestatus;
@@ -466,7 +488,7 @@ ScopedAStatus VirtualISO::openBasicChannel(const std::vector<uint8_t>& aid,
 
 int VirtualISO::internalCloseChannel(uint8_t channelNumber) {
   ESESTATUS status = ESESTATUS_SUCCESS;
-  int sestatus = ISecureElement::FAILED;
+  int sestatus = SESTATUS_SUCCESS;
   phNxpEse_7816_cpdu_t cpdu;
   phNxpEse_7816_rpdu_t rpdu;
 
@@ -513,15 +535,13 @@ int VirtualISO::internalCloseChannel(uint8_t channelNumber) {
   /*If there are no channels remaining close secureElement*/
   if (mOpenedchannelCount == 0) {
     sestatus = seHalDeInit();
-  } else {
-    sestatus = SESTATUS_SUCCESS;
   }
   return sestatus;
 }
 
 ScopedAStatus VirtualISO::closeChannel(int8_t channelNumber) {
   ESESTATUS status = ESESTATUS_SUCCESS;
-  int sestatus = ISecureElement::FAILED;
+  int sestatus = SESTATUS_SUCCESS;
   phNxpEse_7816_cpdu_t cpdu;
   phNxpEse_7816_rpdu_t rpdu;
 
@@ -562,8 +582,6 @@ ScopedAStatus VirtualISO::closeChannel(int8_t channelNumber) {
   /*If there are no channels remaining close secureElement*/
   if (mOpenedchannelCount == 0) {
     sestatus = seHalDeInit();
-  } else {
-    sestatus = SESTATUS_SUCCESS;
   }
   return sestatus == SESTATUS_SUCCESS
              ? ndk::ScopedAStatus::ok()

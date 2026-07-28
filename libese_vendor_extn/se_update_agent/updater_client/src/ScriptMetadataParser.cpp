@@ -130,7 +130,11 @@ static inline int SSCANF_BYTE(const char* buf, const char* format, void* pVal) {
     unsigned char* pTmp = static_cast<unsigned char*>(pVal);
     Result = sscanf(buf, format, &dwVal);
 
-    (*pTmp) = static_cast<unsigned char>(dwVal & 0x000000FF);
+    if (Result == 1) {
+      (*pTmp) = static_cast<unsigned char>(dwVal & 0x000000FF);
+    } else {
+      LOG(ERROR) << __FUNCTION__ << ": sscanf failed to parse byte from buffer";
+    }
   }
   return Result;
 }
@@ -953,7 +957,7 @@ ParseMetadataError ParseSemsMetadata(const char* path) {
       [](const std::pair<std::string, std::pair<std::string, std::streampos>>&
              entry) { return entry.first == "SEMSType"; });
   if (sems_script_type != metadata.end()) {
-    uint8_t current_byte;
+    uint8_t current_byte = 0;
     SSCANF_BYTE(sems_script_type->second.first.c_str(), "%2X", &current_byte);
     script_type = static_cast<SemsScriptType>(current_byte);
   }

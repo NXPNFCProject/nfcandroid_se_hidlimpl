@@ -151,7 +151,9 @@ tLSC_STATUS performLSDownload(IChannel_t* data, const char* script_path,
       ALOGE("%s Cannot open file %s: error- %s\n", __func__, script_path,
             strerror(errno));
     } else {
-      fclose(fIn);
+      if (fclose(fIn) != 0) {
+        ALOGE("%s fclose failed. errno: %d\n", __func__, errno);
+      }
       status = LsClient_Start(script_path, NULL, start_offset,
                               static_cast<uint8_t*>(hash),
                               static_cast<uint16_t>(sizeof(hash)));

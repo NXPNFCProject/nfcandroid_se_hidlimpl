@@ -149,7 +149,7 @@ ScopedAStatus SecureElement::init(
       if (initStatus == ESESTATUS_SUCCESS) {
         if (GET_CHIP_OS_VERSION() < OS_VERSION_8_9) {
           /*update OS mode during first init*/
-          IS_OSU_MODE(OsuHalExtn::getInstance().INIT, 0);
+          (void)IS_OSU_MODE(OsuHalExtn::getInstance().INIT, 0);
         }
         if (ESESTATUS_SUCCESS == phNxpEse_ResetEndPoint_Cntxt(0)) {
           LOG(INFO) << "ESE SPI init complete!!!";
@@ -165,7 +165,7 @@ ScopedAStatus SecureElement::init(
         (initStatus == ESESTATUS_TRANSCEIVE_FAILED ||
          initStatus == ESESTATUS_FAILED)) {
       if (GET_CHIP_OS_VERSION() < OS_VERSION_8_9)
-        IS_OSU_MODE(OsuHalExtn::getInstance().INIT, 0);
+        (void)IS_OSU_MODE(OsuHalExtn::getInstance().INIT, 0);
       mIsInitDone = true;
     }
   }
@@ -190,7 +190,7 @@ ScopedAStatus SecureElement::getAtr(std::vector<uint8_t>* _aidl_return) {
   LOG(ERROR) << "Processing ATR.....";
   phNxpEse_data atrData;
   std::vector<uint8_t> response;
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   bool mIsSeHalInitDone = false;
 
   // In dedicated mode getATR not allowed
@@ -221,8 +221,12 @@ ScopedAStatus SecureElement::getAtr(std::vector<uint8_t>* _aidl_return) {
     *_aidl_return = response; /*Return with empty Vector*/
     return ndk::ScopedAStatus::ok();
   } else {
-    response.resize(atrData.len);
-    memcpy(&response[0], atrData.p_data, atrData.len);
+    if (atrData.p_data != NULL) {
+      response.resize(atrData.len);
+      memcpy(&response[0], atrData.p_data, atrData.len);
+    } else {
+      LOG(ERROR) << "phNxpEse_getAtr returned null data";
+    }
   }
 
   status = phNxpEse_ResetEndPoint_Cntxt(0);
@@ -244,7 +248,6 @@ ScopedAStatus SecureElement::getAtr(std::vector<uint8_t>* _aidl_return) {
     if (SESTATUS_SUCCESS != seHalDeInit())
       LOG(ERROR) << "phNxpEse_getAtr seHalDeInit failed";
     mIsEseInitialized = false;
-    mIsSeHalInitDone = false;
   }
   return ndk::ScopedAStatus::ok();
 }
@@ -258,7 +261,7 @@ ScopedAStatus SecureElement::isCardPresent(bool* _aidl_return) {
 ScopedAStatus SecureElement::transmit(const std::vector<uint8_t>& data,
                                       std::vector<uint8_t>* _aidl_return) {
   AutoMutex guard(seHalLock);
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   std::vector<uint8_t> result;
   if (!mOpenedchannelCount) {
     // 0x69, 0x86 = COMMAND NOT ALLOWED
@@ -303,7 +306,7 @@ ScopedAStatus SecureElement::transmit(const std::vector<uint8_t>& data,
   }
   status = phNxpEse_Transceive(&gsTxRxBuffer.cmdData, &gsTxRxBuffer.rspData);
 
-  if (status == ESESTATUS_SUCCESS) {
+  if (status == ESESTATUS_SUCCESS && gsTxRxBuffer.rspData.p_data != NULL) {
     result.resize(gsTxRxBuffer.rspData.len);
     memcpy(&result[0], gsTxRxBuffer.rspData.p_data, gsTxRxBuffer.rspData.len);
   } else if (status == ESESTATUS_INVALID_RECEIVE_LENGTH) {
@@ -388,7 +391,7 @@ ScopedAStatus SecureElement::openLogicalChannel(
   }
 
   int sestatus = ISecureElement::IOERROR;
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   phNxpEse_data cmdApdu;
   phNxpEse_data rspApdu;
 
@@ -399,14 +402,19 @@ ScopedAStatus SecureElement::openLogicalChannel(
   cmdApdu.len = (uint32_t)manageChannelCommand.size();
   cmdApdu.p_data = (uint8_t*)phNxpEse_memalloc(manageChannelCommand.size() *
                                                sizeof(uint8_t));
-  memcpy(cmdApdu.p_data, manageChannelCommand.data(), cmdApdu.len);
+  if (NULL != cmdApdu.p_data) {
+    memcpy(cmdApdu.p_data, manageChannelCommand.data(), cmdApdu.len);
+  } else {
+    LOG(ERROR)
+        << "openLogicalChannel cmdApdu.p_data failed to allocate the Memory!!!";
+  }
 
   status = phNxpEse_SetEndPoint_Cntxt(0);
   if (status != ESESTATUS_SUCCESS) {
     LOG(ERROR) << "phNxpEse_SetEndPoint_Cntxt failed!!!";
   }
   status = phNxpEse_Transceive(&cmdApdu, &rspApdu);
-  if (status != ESESTATUS_SUCCESS) {
+  if (status != ESESTATUS_SUCCESS || rspApdu.p_data == NULL) {
     resApduBuff.channelNumber = -1;
   } else if (rspApdu.p_data[rspApdu.len - 2] == 0x6A &&
              rspApdu.p_data[rspApdu.len - 1] == 0x81) {
@@ -445,7 +453,6 @@ ScopedAStatus SecureElement::openLogicalChannel(
   }
   LOG(INFO) << "openLogicalChannel Sending selectApdu";
   sestatus = ISecureElement::IOERROR;
-  status = ESESTATUS_FAILED;
 
   phNxpEse_7816_cpdu_t cpdu;
   phNxpEse_7816_rpdu_t rpdu;
@@ -473,7 +480,12 @@ ScopedAStatus SecureElement::openLogicalChannel(
   cpdu.lc = (uint16_t)aid.size();
   cpdu.le_type = 0x01;
   cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
-  memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  if (NULL != cpdu.pdata) {
+    memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  } else {
+    LOG(ERROR)
+        << "openLogicalChannel cpdu.pdata failed to allocate the Memory!!!";
+  }
   cpdu.le = 256;
 
   rpdu.len = 0x02;
@@ -582,7 +594,7 @@ ScopedAStatus SecureElement::openBasicChannel(
       }
     }
     phNxpEse_setWtxCountLimit(OsuHalExtn::getInstance().getOSUMaxWtxCount());
-    ESESTATUS status = ESESTATUS_FAILED;
+    ESESTATUS status;
     uint8_t retry = 0;
     do {
       /*For Reset Recovery*/
@@ -649,7 +661,11 @@ ScopedAStatus SecureElement::openBasicChannel(
   cpdu.lc = (uint16_t)aid.size();
   cpdu.le_type = 0x01;
   cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
-  memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  if (NULL != cpdu.pdata) {
+    memcpy(cpdu.pdata, aid.data(), cpdu.lc);
+  } else {
+    LOG(ERROR) << "openBasicChannel failed to allocate the Memory!!!";
+  }
   cpdu.le = 256;
 
   rpdu.len = 0x02;
@@ -833,6 +849,9 @@ ESESTATUS SecureElement::seHalInit() {
       status = ESESTATUS_FAILED;
     }
     deInitStatus = phNxpEse_deInit();
+    if (ESESTATUS_SUCCESS != deInitStatus) {
+      LOG(INFO) << "ESE SPI Report deInit not successful";
+    }
     if (phNxpEse_close(deInitStatus) != ESESTATUS_SUCCESS) {
       LOG(INFO) << "ESE close not successful";
       status = ESESTATUS_FAILED;
@@ -937,6 +956,11 @@ static int getResponseInternal(uint8_t cla, phNxpEse_7816_rpdu_t& rpdu,
     phNxpEse_memset(&rspApdu, 0x00, sizeof(phNxpEse_data));
 
     status = phNxpEse_Transceive(&cmdApdu, &rspApdu);
+    if (rspApdu.p_data == NULL) {
+      /*p_data allocation failed or not populated*/
+      sestatus = ISecureElement::FAILED;
+      break;
+    }
     if (status != ESESTATUS_SUCCESS) {
       /*Transceive failed*/
       if (rspApdu.len > 0 && (rspApdu.p_data[rspApdu.len - 2] == 0x64 &&

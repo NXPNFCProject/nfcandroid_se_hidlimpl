@@ -103,7 +103,10 @@ static bool SE_Transmit(uint8_t* xmitBuffer, int32_t xmitBufferSize,
 
   std::vector<uint8_t> cmd_vec(xmitBuffer, xmitBuffer + xmitBufferSize);
   ALOGD("cmd_vec is %s", toString(cmd_vec).c_str());
-  InitializeConnection();
+  if (InitializeConnection() != SESTATUS_OK) {
+    ALOGE("InitializeConnection failed in SE_Transmit");
+    return false;
+  }
 
   if (cmd_vec.size() >= 3 && cmd_vec[0] == 0x00 && cmd_vec[1] == 0xA4 &&
       cmd_vec[2] == 0x04) {
@@ -275,7 +278,7 @@ static SESTATUS ExecuteSemsScript(const char* script_path,
 // Fetch last SEMS script execution status
 static SESTATUS getLastScriptExecutionState(
     bool& is_interrupted, std::vector<uint8_t>& auth_frame_signature) {
-  uint8_t status = SESTATUS_FAILED;
+  uint8_t status;
   const uint8_t INS_GET_DATA = 0xCA;
 
   // SEMS execution status

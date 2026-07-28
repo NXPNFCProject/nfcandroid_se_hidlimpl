@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2018-2019,2022,2024-2025 NXP
+ *  Copyright 2018-2019,2022,2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -40,7 +40,7 @@ static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
  ******************************************************************************/
 ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
                                    pphNxpEse_7816_rpdu_t pRsp) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   NXP_LOG_ESE_D(" %s Enter \n", __FUNCTION__);
 
   uint32_t cmd_len = 0;
@@ -98,7 +98,6 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
           NXP_LOG_ESE_D("Freeing memory pRspTrans.p_data ");
           phNxpEse_free(pRspTrans.p_data);
           pRspTrans.p_data = NULL;
-          pRspTrans.len = 0;
         } else {
           NXP_LOG_ESE_E("pRspTrans.len error = %d", pRspTrans.len);
           status = ESESTATUS_FAILED;

@@ -34,7 +34,8 @@ void NxpTimer::startTimer() {
   is_running = true;
 
   struct timespec tm;
-  clock_gettime(CLOCK_MONOTONIC, &tm);
+  if (clock_gettime(CLOCK_MONOTONIC, &tm) == -1)
+    NXP_LOG_ESE_E("%s clock_gettime failed; errno=0x%X", logtag.c_str(), errno);
   start_ts = tm.tv_nsec * 1e-3 + tm.tv_sec * 1e+6;
 
   NXP_LOG_ESE_D("%s Timer started", logtag.c_str());
@@ -43,7 +44,8 @@ void NxpTimer::stopTimer() {
   is_running = false;
 
   struct timespec tm;
-  clock_gettime(CLOCK_MONOTONIC, &tm);
+  if (clock_gettime(CLOCK_MONOTONIC, &tm) == -1)
+    NXP_LOG_ESE_E("%s clock_gettime failed; errno=0x%X", logtag.c_str(), errno);
   end_ts = tm.tv_nsec * 1e-3 + tm.tv_sec * 1e+6;
 
   NXP_LOG_ESE_D("%s Timer stopped", logtag.c_str());

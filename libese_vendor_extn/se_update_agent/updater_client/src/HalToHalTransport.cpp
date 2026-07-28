@@ -76,9 +76,9 @@ class SecureElementCallback : public BnSecureElementCallback {
 
 void HalToHalTransport::BinderDiedCallback(void* cookie) {
   LOG(ERROR) << "Received binder death ntf. SE HAL Service died";
-  auto thiz = static_cast<HalToHalTransport*>(cookie);
-  thiz->mSecureElementCallback->onStateChange(false, "SE HAL died");
-  thiz->mSecureElement = nullptr;
+  auto transportCookie = static_cast<HalToHalTransport*>(cookie);
+  transportCookie->mSecureElementCallback->onStateChange(false, "SE HAL died");
+  transportCookie->mSecureElement = nullptr;
 }
 
 bool HalToHalTransport::openConnection() {
@@ -115,6 +115,11 @@ bool HalToHalTransport::openChannel(const std::vector<uint8_t>& aid,
                                     std::vector<uint8_t>& select_resp) {
   bool retval = false;
   LogicalChannelResponse logical_channel_response;
+  if (mSecureElement == nullptr) {
+    LOG(ERROR) << "openLogicalChannel: mSecureElement is null";
+    channel_num = -1;
+    return false;
+  }
   auto status =
       mSecureElement->openLogicalChannel(aid, 0x00, &logical_channel_response);
   if (status.isOk()) {
@@ -136,6 +141,10 @@ bool HalToHalTransport::sendData(const vector<uint8_t>& inData,
       return false;
     }
   }
+  if (mSecureElement == nullptr) {
+    LOG(ERROR) << "transmit failed: mSecureElement is null";
+    return false;
+  }
   mSecureElement->transmit(inData, &output);
 
   if (output.size() < 2 ||
@@ -150,6 +159,10 @@ bool HalToHalTransport::sendData(const vector<uint8_t>& inData,
 
 bool HalToHalTransport::closeChannel(uint8_t channel_num) {
   LOG(INFO) << "Channel number: " << static_cast<int>(channel_num);
+  if (mSecureElement == nullptr) {
+    LOG(ERROR) << "closeChannel failed: mSecureElement is null";
+    return true;
+  }
   auto status = mSecureElement->closeChannel(static_cast<int8_t>(channel_num));
   if (!status.isOk()) {
     /*

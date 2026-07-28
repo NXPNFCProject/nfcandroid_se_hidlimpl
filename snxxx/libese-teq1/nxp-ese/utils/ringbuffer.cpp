@@ -34,8 +34,9 @@
  *  Copyright 2026 NXP
  *
  ******************************************************************************/
-
+#define LOG_TAG "NxpEseHal"
 #include <assert.h>
+#include <log/log.h>
 #include <stdlib.h>
 
 #include "ringbuffer.h"
@@ -54,6 +55,9 @@ ringbuffer_t* ringbuffer_init(const size_t size) {
   if (p == NULL) return p;
 
   p->base = static_cast<uint8_t*>(calloc(size, sizeof(uint8_t)));
+  if (p->base == NULL) {
+    ALOGE("%s: Failed to allocate ringbuffer of size %zu", __func__, size);
+  }
   p->head = p->tail = p->base;
   p->total = p->available = size;
 

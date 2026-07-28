@@ -136,12 +136,12 @@ ESESTATUS phNxpEse_SPM_ConfigPwr(SpmResetTypes_t arg) {
  *
  ******************************************************************************/
 ESESTATUS phNxpEse_SPM_SetEseClientUpdateState(long arg) {
-  int ret = -1;
   ESESTATUS status = ESESTATUS_SUCCESS;
 
   NXP_LOG_ESE_D("%s :phNxpEse_SPM_SetEseClientUpdateState  = 0x%ld",
                 __FUNCTION__, arg);
-  ret = phPalEse_ioctl(phPalEse_e_SetClientUpdateState, pEseDeviceHandle, arg);
+  int ret =
+      phPalEse_ioctl(phPalEse_e_SetClientUpdateState, pEseDeviceHandle, arg);
   if (ret < 0) {
     NXP_LOG_ESE_E("%s : failed errno = 0x%x", __FUNCTION__, errno);
     status = ESESTATUS_FAILED;

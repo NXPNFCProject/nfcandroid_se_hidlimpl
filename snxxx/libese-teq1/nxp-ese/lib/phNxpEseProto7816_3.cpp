@@ -254,7 +254,7 @@ static void printCmdRspTimeDuration(ESESTATUS status, uint32_t cmdLen,
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_SendRawFrame(uint32_t data_len,
                                                 uint8_t* p_data) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   status = phNxpEse_WriteFrame(data_len, p_data);
   if (ESESTATUS_SUCCESS != status) {
@@ -276,7 +276,7 @@ static ESESTATUS phNxpEseProto7816_SendRawFrame(uint32_t data_len,
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_GetRawFrame(uint32_t* data_len,
                                                uint8_t** pp_data) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
 
   status = phNxpEse_read(data_len, pp_data);
   if (ESESTATUS_SUCCESS != status) {
@@ -372,7 +372,6 @@ static ESESTATUS phNxpEseProto7816_SendSFrame(sFrameInfo_t sFrameData) {
       break;
     case IFS_REQ:
       frame_len = (PH_PROTO_7816_HEADER_LEN + PH_PROTO_7816_CRC_LEN);
-      lenIFS = 0;
       if (IFSC_SIZE_SEND < phNxpEseProto7816_3_Var.currentIFSDSize) {
         frame_len += 2;
         lenIFS = 2;
@@ -502,7 +501,7 @@ static ESESTATUS phNxpEseProto7816_SendSFrame(sFrameInfo_t sFrameData) {
  *
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_sendRframe(rFrameTypes_t rFrameType) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   uint8_t recv_ack[4] = {0x00, 0x80, 0x00, 0x00};
   if (RNACK == rFrameType) /* R-NACK */
   {
@@ -532,7 +531,7 @@ static ESESTATUS phNxpEseProto7816_sendRframe(rFrameTypes_t rFrameType) {
  *
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_SendIframe(iFrameInfo_t iFrameData) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   uint32_t frame_len = 0;
   uint8_t* p_framebuff = NULL;
   uint8_t pcb_byte = 0;
@@ -593,9 +592,17 @@ static ESESTATUS phNxpEseProto7816_SendIframe(iFrameInfo_t iFrameData) {
   status = phNxpEseProto7816_SendRawFrame(frame_len, p_framebuff);
   if (iFrameData.isChained == false) {
     NXP_LOG_ESE_I("All Iframes are sent");
-    phPalEse_stopTimer(phPalEse_getTimer()->tx_timer);
+    if (phPalEse_getTimer()->tx_timer != NULL) {
+      phPalEse_stopTimer(phPalEse_getTimer()->tx_timer);
+    } else {
+      NXP_LOG_ESE_E("%s tx_timer is NULL, cannot stop timer", __FUNCTION__);
+    }
 
-    phPalEse_startTimer(phPalEse_getTimer()->rx_timer);
+    if (phPalEse_getTimer()->rx_timer != NULL) {
+      phPalEse_startTimer(phPalEse_getTimer()->rx_timer);
+    } else {
+      NXP_LOG_ESE_E("%s rx_timer is NULL, cannot start timer", __FUNCTION__);
+    }
   }
   phNxpEse_free(p_framebuff);
   NXP_LOG_ESE_D("Exit %s ", __FUNCTION__);
@@ -1427,7 +1434,7 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
 static ESESTATUS phNxpEseProto7816_ProcessResponse(void) {
   uint32_t data_len = 0;
   uint8_t* p_data = NULL;
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   status = phNxpEseProto7816_GetRawFrame(&data_len, &p_data);
   NXP_LOG_ESE_D("%s p_data ----> %p len ----> 0x%x", __FUNCTION__, p_data,
@@ -1671,7 +1678,7 @@ static void phNxpEseProto7816_CheckAndNotifyWtx(phNxpEse_wtxState state) {
 ESESTATUS phNxpEseProto7816_Transceive(phNxpEse_data* pCmd,
                                        phNxpEse_data* pRsp) {
   ESESTATUS status = ESESTATUS_FAILED;
-  ESESTATUS wStatus = ESESTATUS_FAILED;
+  ESESTATUS wStatus;
   phNxpEse_data pRes;
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   if ((NULL == pCmd) || (NULL == pRsp) ||
@@ -1686,13 +1693,21 @@ ESESTATUS phNxpEseProto7816_Transceive(phNxpEse_data* pCmd,
   phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.totalDataLen =
       pCmd->len;
   NXP_LOG_ESE_D("Transceive data ptr 0x%p len:%d", pCmd->p_data, pCmd->len);
-  status = phNxpEseProto7816_SetFirstIframeContxt();
+  phNxpEseProto7816_SetFirstIframeContxt();
 
-  phPalEse_startTimer(phPalEse_getTimer()->tx_timer);
+  if (phPalEse_getTimer()->tx_timer != NULL) {
+    phPalEse_startTimer(phPalEse_getTimer()->tx_timer);
+  } else {
+    NXP_LOG_ESE_E("%s tx_timer is NULL, cannot start timer", __FUNCTION__);
+  }
 
   status = TransceiveProcess();
 
-  phPalEse_stopTimer(phPalEse_getTimer()->rx_timer);
+  if (phPalEse_getTimer()->rx_timer != NULL) {
+    phPalEse_stopTimer(phPalEse_getTimer()->rx_timer);
+  } else {
+    NXP_LOG_ESE_E("%s rx_timer is NULL, cannot stop timer", __FUNCTION__);
+  }
 
   if (ESESTATUS_FAILED == status || ESESTATUS_TRANSCEIVE_FAILED == status) {
     /* ESE hard reset to be done */
@@ -1742,12 +1757,20 @@ static void printCmdRspTimeDuration(ESESTATUS status, uint32_t cmdLen,
   if (!phPalEse_getTimer()->is_enabled) return;
 
   if (status == ESESTATUS_SUCCESS) {
-    NXP_LOG_ESE_W(
-        "TX: Total time taken for sending C-Apdu of size: %d is %lu usecs",
-        cmdLen, phPalEse_timerDuration(phPalEse_getTimer()->tx_timer));
-    NXP_LOG_ESE_W(
-        "RX: Total time taken for receiving R-Apdu of size: %d is %lu usecs",
-        respLen, phPalEse_timerDuration(phPalEse_getTimer()->rx_timer));
+    if (phPalEse_getTimer()->tx_timer != NULL) {
+      NXP_LOG_ESE_W(
+          "TX: Total time taken for sending C-Apdu of size: %d is %lu usecs",
+          cmdLen, phPalEse_timerDuration(phPalEse_getTimer()->tx_timer));
+    } else {
+      NXP_LOG_ESE_E("%s tx_timer is NULL", __FUNCTION__);
+    }
+    if (phPalEse_getTimer()->rx_timer != NULL) {
+      NXP_LOG_ESE_W(
+          "RX: Total time taken for receiving R-Apdu of size: %d is %lu usecs",
+          respLen, phPalEse_timerDuration(phPalEse_getTimer()->rx_timer));
+    } else {
+      NXP_LOG_ESE_E("%s rx_timer is NULL", __FUNCTION__);
+    }
   } else {
     phPalEse_resetTimer();
   }
@@ -1762,7 +1785,7 @@ static void printCmdRspTimeDuration(ESESTATUS status, uint32_t cmdLen,
  *
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_HardReset(void) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
 
   phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState =
       PH_NXP_ESE_PROTO_7816_TRANSCEIVE;
@@ -1847,7 +1870,7 @@ static ESESTATUS phNxpEseProto7816_ResetProtoParams(void) {
  *
  ******************************************************************************/
 ESESTATUS phNxpEseProto7816_Reset(void) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   /* Resetting host protocol instance */
   phNxpEseProto7816_ResetProtoParams();
   status = phNxpEseProto7816_HardReset();
@@ -1870,8 +1893,8 @@ ESESTATUS phNxpEseProto7816_Reset(void) {
  *
  ******************************************************************************/
 ESESTATUS phNxpEseProto7816_Open(phNxpEseProto7816InitParam_t initParam) {
-  ESESTATUS status = ESESTATUS_FAILED;
-  status = phNxpEseProto7816_ResetProtoParams();
+  ESESTATUS status;
+  (void)phNxpEseProto7816_ResetProtoParams();
   NXP_LOG_ESE_D("%s: First open completed, Congratulations", __FUNCTION__);
   /* Update WTX max. limit */
   phNxpEseProto7816_3_Var.wtx_counter_limit = initParam.wtx_counter_limit;
@@ -2004,7 +2027,7 @@ ESESTATUS phNxpEseProto7816_CloseAllSessions(void) {
  ******************************************************************************/
 ESESTATUS phNxpEseProto7816_IntfReset(
     phNxpEseProto7816SecureTimer_t* pSecureTimerParam) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState =
       PH_NXP_ESE_PROTO_7816_TRANSCEIVE;
@@ -2037,7 +2060,7 @@ ESESTATUS phNxpEseProto7816_IntfReset(
 ESESTATUS phNxpEseProto7816_SetIfs(uint16_t IFS_Size) {
   // phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.maxDataLenIFSC =
   // IFSC_Size;
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   /* IFSD > IFSC not allowed, card will reject by R-NACK so not sending */
   if (IFS_Size >
@@ -2118,7 +2141,7 @@ phNxpEseProto7816_OsType_t phNxpEseProto7816_GetOsMode(void) {
  *
  ******************************************************************************/
 ESESTATUS phNxpEseProto7816_getAtr(phNxpEse_data* pATRRsp) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
 
   NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState =

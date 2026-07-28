@@ -92,7 +92,7 @@ void phPalEse_close(void* pDevHandle) {
 *******************************************************************************/
 ESESTATUS phPalEse_open_and_configure(pphPalEse_Config_t pConfig,
                                       void* pContext) {
-  ESESTATUS status = ESESTATUS_FAILED;
+  ESESTATUS status;
   if (ESESTATUS_SUCCESS != phPalEse_ConfigTransport()) return ESESTATUS_FAILED;
   status = gpTransportObj->OpenAndConfigure(pConfig, pContext);
   return status;
@@ -110,9 +110,8 @@ ESESTATUS phPalEse_open_and_configure(pphPalEse_Config_t pConfig,
 **
 *******************************************************************************/
 ESESTATUS phPalEse_ConfigTransport() {
-  unsigned long transportType = UNKNOWN;
-
-  transportType = EseConfig::getUnsigned(NAME_NXP_TRANSPORT, UNKNOWN);
+  unsigned long transportType =
+      EseConfig::getUnsigned(NAME_NXP_TRANSPORT, UNKNOWN);
   ALOGD("phPalEse_ConfigTransport transport type %ld", transportType);
   gpTransportObj = transportFactory.getTransport((transportIntf)transportType);
   if (gpTransportObj == nullptr) {
@@ -137,9 +136,7 @@ ESESTATUS phPalEse_ConfigTransport() {
 **
 *******************************************************************************/
 int phPalEse_read(void* pDevHandle, uint8_t* pBuffer, int nNbBytesToRead) {
-  int ret = -1;
-  ret = gpTransportObj->Read(pDevHandle, pBuffer, nNbBytesToRead);
-  return ret;
+  return gpTransportObj->Read(pDevHandle, pBuffer, nNbBytesToRead);
 }
 
 /*******************************************************************************
@@ -182,7 +179,7 @@ int phPalEse_write(void* pDevHandle, uint8_t* pBuffer, int nNbBytesToWrite) {
 *******************************************************************************/
 ESESTATUS phPalEse_ioctl(phPalEse_ControlCode_t eControlCode, void* pDevHandle,
                          long level) {
-  ESESTATUS ret = ESESTATUS_FAILED;
+  ESESTATUS ret;
   NXP_LOG_ESE_D("phPalEse_spi_ioctl(), ioctl %x , level %lx", eControlCode,
                 level);
   if (pDevHandle == NULL) {
@@ -209,10 +206,12 @@ ESESTATUS phPalEse_ioctl(phPalEse_ControlCode_t eControlCode, void* pDevHandle,
 
 void phPalEse_BusyWait(long total_time /* usecs*/) {
   struct timespec ts1, ts2;
-  clock_gettime(CLOCK_MONOTONIC, &ts1);
+  if (clock_gettime(CLOCK_MONOTONIC, &ts1) == -1)
+    NXP_LOG_ESE_E("%s clock_gettime failed; errno=0x%X", __func__, errno);
   long elapsed_time = 0;  // microseconds
   do {
-    clock_gettime(CLOCK_MONOTONIC, &ts2);
+    if (clock_gettime(CLOCK_MONOTONIC, &ts2) == -1)
+      NXP_LOG_ESE_E("%s clock_gettime failed; errno=0x%X", __func__, errno);
     elapsed_time = 1e+6 * ts2.tv_sec + 1e-3 * ts2.tv_nsec -
                    (1e+6 * ts1.tv_sec + 1e-3 * ts1.tv_nsec);
   } while (elapsed_time < total_time);
@@ -236,7 +235,9 @@ void phPalEse_print_packet(const char* pString, const uint8_t* p_data,
 
   memset(print_buffer, 0, sizeof(print_buffer));
   for (i = 0; i < len; i++) {
-    snprintf(&print_buffer[i * 2], 3, "%02X", p_data[i]);
+    if (snprintf(&print_buffer[i * 2], 3, "%02X", p_data[i]) < 0) {
+      NXP_LOG_ESE_E("%s: snprintf failed at index %d", __func__, i);
+    }
   }
   if (0 == memcmp(pString, "SEND", 0x04)) {
     NXP_LOG_ESE_I("NxpEseDataX len = %3d > %s", len, print_buffer);
@@ -420,8 +421,16 @@ unsigned long phPalEse_timerDuration(NxpTimer* timer) {
 void phPalEse_resetTimer() {
   if (!gNxpTimer.is_enabled) return;
 
-  gNxpTimer.tx_timer->resetTimer();
-  gNxpTimer.rx_timer->resetTimer();
+  if (gNxpTimer.tx_timer != nullptr) {
+    gNxpTimer.tx_timer->resetTimer();
+  } else {
+    NXP_LOG_ESE_E("%s: tx_timer is null", __func__);
+  }
+  if (gNxpTimer.rx_timer != nullptr) {
+    gNxpTimer.rx_timer->resetTimer();
+  } else {
+    NXP_LOG_ESE_E("%s: rx_timer is null", __func__);
+  }
 }
 
 /*******************************************************************************

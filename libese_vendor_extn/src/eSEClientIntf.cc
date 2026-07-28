@@ -170,7 +170,9 @@ bool scriptUpdateRequired(ESE_CLIENT_INTF intf) {
       mScriptUpdateRequired = true;
       LOG(ERROR) << "Last script execution failed ";
     }
-    fclose(fLS_STATUS);
+    if (fclose(fLS_STATUS) != 0) {
+      LOG(ERROR) << "scriptUpdateRequired : fclose failed. errno: " << errno;
+    }
   }
   return mScriptUpdateRequired;
 }
@@ -213,7 +215,9 @@ bool jcopOsUpdateRequired(ESE_CLIENT_INTF intf) {
       LOG(ERROR) << "jcopOsUpdateRequired : Jcop update required";
       isUpdateRequired = true;
     }
-    fclose(fp);
+    if (fclose(fp) != 0) {
+      LOG(ERROR) << "jcopOsUpdateRequired : fclose failed. errno: " << errno;
+    }
   }
   return isUpdateRequired;
 }
