@@ -32,6 +32,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vendor/nxp/nxpnfc/2.0/INxpNfc.h>
+#include <algorithm>
 
 #include "NfcAdaptation.h"
 #include "NxpEse.h"
@@ -80,15 +81,24 @@ bool SE_Transmit(uint8_t* xmitBuffer, int32_t xmitBufferSize,
   cmdData.len = xmitBufferSize;
   cmdData.p_data = xmitBuffer;
 
-  recvBufferMaxSize++;
-  timeoutMillisec++;
+  if (recvBufferMaxSize <= 0) {
+    ALOGE("SE_Transmit: Invalid recvBufferMaxSize %d", recvBufferMaxSize);
+    recvBufferActualSize = 0;
+    return false;
+  }
+
+  (void)timeoutMillisec;
   if (phNxpEse_Transceive(&cmdData, &rspData) != ESESTATUS_SUCCESS) {
     ALOGE("%s: Ese Transceive failed", __FUNCTION__);
   }
-  recvBufferActualSize = rspData.len;
 
-  if (rspData.p_data != NULL && rspData.len) {
-    memcpy(&recvBuffer[0], rspData.p_data, rspData.len);
+  if (rspData.p_data != NULL && rspData.len > 0) {
+    size_t copy_len = std::min(static_cast<size_t>(recvBufferMaxSize),
+                               static_cast<size_t>(rspData.len));
+    memcpy(&recvBuffer[0], rspData.p_data, copy_len);
+    recvBufferActualSize = copy_len;
+  } else {
+    recvBufferActualSize = 0;
   }
 
   ALOGE("%s: size = 0x%x ", __FUNCTION__, recvBufferActualSize);

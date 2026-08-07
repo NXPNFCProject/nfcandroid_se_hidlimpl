@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <ios>
@@ -96,10 +97,16 @@ SESTATUS InitializeConnection() {
 }
 
 static bool SE_Transmit(uint8_t* xmitBuffer, int32_t xmitBufferSize,
-                        uint8_t* recvBuffer, int32_t /*recvBufferMaxSize*/,
+                        uint8_t* recvBuffer, int32_t recvBufferMaxSize,
                         int32_t& recvBufferActualSize,
                         int32_t /*timeoutMillisec*/) {
   bool result = false;
+
+  if (recvBufferMaxSize <= 0) {
+    ALOGE("SE_Transmit: Invalid recvBufferMaxSize %d", recvBufferMaxSize);
+    recvBufferActualSize = 0;
+    return false;
+  }
 
   std::vector<uint8_t> cmd_vec(xmitBuffer, xmitBuffer + xmitBufferSize);
   ALOGD("cmd_vec is %s", toString(cmd_vec).c_str());
@@ -118,14 +125,18 @@ static bool SE_Transmit(uint8_t* xmitBuffer, int32_t xmitBufferSize,
                                                             select_resp);
     if (channel_num != -1) {
       recvBuffer[0] = channel_num;
-      memcpy(&recvBuffer[1], &select_resp[0], select_resp.size());
-      recvBufferActualSize = static_cast<int32_t>(select_resp.size() + 1);
+      size_t copy_len = std::min(static_cast<size_t>(recvBufferMaxSize - 1),
+                                 select_resp.size());
+      memcpy(&recvBuffer[1], &select_resp[0], copy_len);
+      recvBufferActualSize = static_cast<int32_t>(copy_len + 1);
       ALOGD("Select AID Response: %s", toString(select_resp).c_str());
       ALOGD("Channel number for select AID: %d", static_cast<int>(channel_num));
       result = true;
     } else {
-      memcpy(&recvBuffer[0], &select_resp[0], select_resp.size());
-      recvBufferActualSize = static_cast<int32_t>(select_resp.size());
+      size_t copy_len =
+          std::min(static_cast<size_t>(recvBufferMaxSize), select_resp.size());
+      memcpy(&recvBuffer[0], &select_resp[0], copy_len);
+      recvBufferActualSize = static_cast<int32_t>(copy_len);
       ALOGD("openLogicalChannel Failed");
     }
   } else if (cmd_vec.size() >= 5 && cmd_vec[1] == 0x70 && cmd_vec[2] == 0x80 &&
@@ -150,8 +161,10 @@ static bool SE_Transmit(uint8_t* xmitBuffer, int32_t xmitBufferSize,
     auto status =
         SEConnection::getInstance().getTransport()->sendData(cmd_vec, resp_vec);
     if (status) {
-      memcpy(&recvBuffer[0], &resp_vec[0], resp_vec.size());
-      recvBufferActualSize = static_cast<int32_t>(resp_vec.size());
+      size_t copy_len =
+          std::min(static_cast<size_t>(recvBufferMaxSize), resp_vec.size());
+      memcpy(&recvBuffer[0], &resp_vec[0], copy_len);
+      recvBufferActualSize = static_cast<int32_t>(copy_len);
       ALOGD("resp_vec is %s", toString(resp_vec).c_str());
       result = true;
     } else {
