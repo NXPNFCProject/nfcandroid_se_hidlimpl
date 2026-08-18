@@ -1112,9 +1112,17 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
           if (phNxpEseProto7816_3_Var.phNxpEseRx_Cntx.lastRcvdRframeInfo
                   .seqNo !=
               phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx.IframeInfo.seqNo) {
-            status = phNxpEseProto7816_SetNextIframeContxt();
-            phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
-                SEND_IFRAME;
+            if (phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx.IframeInfo
+                    .isChained) {
+              status = phNxpEseProto7816_SetNextIframeContxt();
+              phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
+                  SEND_IFRAME;
+            } else {
+              phNxpEseProto7816_3_Var.phNxpEseRx_Cntx.lastRcvdRframeInfo
+                  .errCode = OTHER_ERROR;
+              phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
+                  SEND_R_NACK;
+            }
           } else {
             // error handling.
           }
