@@ -460,16 +460,19 @@ ParseMetadataError FilterScripts(const std::vector<uint8_t>& chip_type) {
         break;
       case PlatformID::SN300:
       case PlatformID::SN330:
+      case PlatformID::SN400:
         script_invalid = script.script_type == SemsScriptType::LOAD_SCRIPT
                              ? (script.platform_id != PlatformID::SN300 &&
-                                script.platform_id != PlatformID::SN330)
+                                script.platform_id != PlatformID::SN330 &&
+                                script.platform_id != PlatformID::SN400)
                              : 0;
         script_invalid |= script.script_type == SemsScriptType::UPDATE_SCRIPT
                               ? (script.platform_id != PlatformID::SN300 &&
-                                 script.platform_id != PlatformID::SN330)
+                                 script.platform_id != PlatformID::SN330 &&
+                                 script.platform_id != PlatformID::SN400)
                               : 0;
         if (script_invalid) {
-          LOG(INFO) << "Script is invalid for chiptype:SN300/SN330";
+          LOG(INFO) << "Script is invalid for chiptype:SN300/SN330/SN400";
         }
         break;
       default:
