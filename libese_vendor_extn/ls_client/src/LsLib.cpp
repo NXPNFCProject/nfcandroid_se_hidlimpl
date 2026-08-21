@@ -784,7 +784,9 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 exit:
   wResult = fclose(Os_info->fp);
   if (Os_info->bytes_wrote == 0xAA) {
-    fclose(Os_info->fResp);
+    if (fclose(Os_info->fResp) != 0) {
+      ALOGE("%s: fclose Os_info->fResp failed. errno: %d", fn, errno);
+    }
   }
   /*Script ends with SW 6320 and reached END OF FILE*/
   if (reachEOFCheck == true) {
@@ -2202,8 +2204,12 @@ static tLSC_STATUS LSC_Transceive(phNxpLs_data* pCmd, phNxpLs_data* pRsp) {
   pTranscv_Info->timeout = gTransceiveTimeout;
   pTranscv_Info->sSendlength = static_cast<int32_t>(pCmd->len);
   pTranscv_Info->sRecvlength = 1024;  //(int32_t)sizeof(int32_t);
-
-  memcpy(pTranscv_Info->sSendData, pCmd->p_data, pTranscv_Info->sSendlength);
+  if (pCmd->p_data != NULL) {
+    memcpy(pTranscv_Info->sSendData, pCmd->p_data, pTranscv_Info->sSendlength);
+  } else {
+    ALOGE("%s: cmd apdu buffer is null", __func__);
+    return status;
+  }
   stat =
       mchannel->transceive(pTranscv_Info->sSendData,
                            static_cast<int32_t>(pTranscv_Info->sSendlength),

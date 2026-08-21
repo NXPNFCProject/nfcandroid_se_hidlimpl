@@ -167,7 +167,11 @@ AutoThreadMutex::~AutoThreadMutex() { mm.unlock(); }
 ** Returns:     none
 **
 *******************************************************************************/
-void ThreadMutex::lock() { pthread_mutex_lock(&mMutex); }
+void ThreadMutex::lock() {
+  if (pthread_mutex_lock(&mMutex) != 0) {
+    NXP_LOG_ESE_E("pthread_mutex_lock failed");
+  }
+}
 
 /*******************************************************************************
 **
