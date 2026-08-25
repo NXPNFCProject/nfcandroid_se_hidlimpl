@@ -254,16 +254,7 @@ static void printCmdRspTimeDuration(ESESTATUS status, uint32_t cmdLen,
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_SendRawFrame(uint32_t data_len,
                                                 uint8_t* p_data) {
-  ESESTATUS status;
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
-  status = phNxpEse_WriteFrame(data_len, p_data);
-  if (ESESTATUS_SUCCESS != status) {
-    NXP_LOG_ESE_E("%s Error phNxpEse_WriteFrame\n", __FUNCTION__);
-  } else {
-    NXP_LOG_ESE_D("%s phNxpEse_WriteFrame Success \n", __FUNCTION__);
-  }
-  NXP_LOG_ESE_D("Exit %s with status %d", __FUNCTION__, status);
-  return status;
+  return phNxpEse_WriteFrame(data_len, p_data);
 }
 
 /******************************************************************************
@@ -297,11 +288,9 @@ static ESESTATUS phNxpEseProto7816_GetRawFrame(uint32_t* data_len,
 static uint8_t phNxpEseProto7816_ComputeLRC(unsigned char* p_buff,
                                             uint32_t offset, uint32_t length) {
   uint32_t LRC = 0, i = 0;
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   for (i = offset; i < length; i++) {
     LRC = LRC ^ p_buff[i];
   }
-  NXP_LOG_ESE_D("Exit %s ", __FUNCTION__);
   return (uint8_t)LRC;
 }
 
@@ -319,7 +308,6 @@ static ESESTATUS phNxpEseProto7816_CheckLRC(uint32_t data_len,
   ESESTATUS status = ESESTATUS_SUCCESS;
   uint8_t calc_crc = 0;
   uint8_t recv_crc = 0;
-  NXP_LOG_ESE_D("Enter %s len %d", __FUNCTION__, data_len);
   if (data_len > 0) {
     recv_crc = p_data[data_len - 1];
 
@@ -332,9 +320,8 @@ static ESESTATUS phNxpEseProto7816_CheckLRC(uint32_t data_len,
     }
   } else {
     status = ESESTATUS_FAILED;
-    NXP_LOG_ESE_E("%s LRC failed length = 0", __FUNCTION__);
+    NXP_LOG_ESE_E("%s LRC failed length = %d", __FUNCTION__, data_len);
   }
-  NXP_LOG_ESE_D("Exit %s ", __FUNCTION__);
   return status;
 }
 
@@ -477,7 +464,8 @@ static ESESTATUS phNxpEseProto7816_SendSFrame(sFrameInfo_t sFrameData) {
 
     p_framebuff[frame_len - 1] =
         phNxpEseProto7816_ComputeLRC(p_framebuff, 0, (frame_len - 1));
-    NXP_LOG_ESE_D("S-Frame PCB: %x\n", p_framebuff[1]);
+    NXP_LOG_ESE_D("S-Frame PCB: %x LRC:0x%x", p_framebuff[1],
+                  p_framebuff[frame_len - 1]);
     status = phNxpEseProto7816_SendRawFrame(frame_len, p_framebuff);
     phNxpEse_free(p_framebuff);
     /*After S-Frame Tx 1 ms sleep before Rx*/
@@ -517,6 +505,7 @@ static ESESTATUS phNxpEseProto7816_sendRframe(rFrameTypes_t rFrameType) {
   NXP_LOG_ESE_D("%s recv_ack[1]:0x%x", __FUNCTION__, recv_ack[1]);
   recv_ack[3] =
       phNxpEseProto7816_ComputeLRC(recv_ack, 0x00, (sizeof(recv_ack) - 1));
+  NXP_LOG_ESE_D("R-Frame LRC:0x%x", recv_ack[3]);
   status = phNxpEseProto7816_SendRawFrame(sizeof(recv_ack), recv_ack);
   return status;
 }
@@ -588,6 +577,7 @@ static ESESTATUS phNxpEseProto7816_SendIframe(iFrameInfo_t iFrameData) {
 
   p_framebuff[frame_len - 1] =
       phNxpEseProto7816_ComputeLRC(p_framebuff, 0, (frame_len - 1));
+  NXP_LOG_ESE_D("I-Frame LRC:0x%x", p_framebuff[frame_len - 1]);
 
   status = phNxpEseProto7816_SendRawFrame(frame_len, p_framebuff);
   if (iFrameData.isChained == false) {
@@ -620,7 +610,6 @@ static ESESTATUS phNxpEseProto7816_SendIframe(iFrameInfo_t iFrameData) {
  *
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_SetFirstIframeContxt(void) {
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.dataOffset = 0;
   phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.FrameType = IFRAME;
   phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.seqNo =
@@ -646,7 +635,6 @@ static ESESTATUS phNxpEseProto7816_SetFirstIframeContxt(void) {
       "I-Frame Data Len: %d Seq. no:%d",
       phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.sendDataLen,
       phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.seqNo);
-  NXP_LOG_ESE_D("Exit %s ", __FUNCTION__);
   return ESESTATUS_SUCCESS;
 }
 
@@ -713,15 +701,13 @@ static ESESTATUS phNxpEseProto7816_SetNextIframeContxt(void) {
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_SaveIframeData(uint8_t* p_data,
                                                   uint32_t data_len) {
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
-  NXP_LOG_ESE_D("Data[0]=0x%x len=%d Data[%d]=0x%x", p_data[0], data_len,
-                data_len - 1, p_data[data_len - 1]);
+  NXP_LOG_ESE_D("%s: Data[0]=0x%x len=%d Data[%d]=0x%x", __FUNCTION__,
+                p_data[0], data_len, data_len - 1, p_data[data_len - 1]);
   ESESTATUS status = phNxpEse_StoreDatainList(data_len, p_data);
   if (ESESTATUS_SUCCESS != status) {
     NXP_LOG_ESE_E("%s - Error storing chained data in list, status %d",
                   __FUNCTION__, status);
   }
-  NXP_LOG_ESE_D("Exit %s ", __FUNCTION__);
   return status;
 }
 
@@ -1015,8 +1001,7 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
   ESESTATUS status = ESESTATUS_SUCCESS;
   uint8_t pcb;
   phNxpEseProto7816_PCB_bits_t pcb_bits;
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
-  NXP_LOG_ESE_D("Retry Counter = %d\n",
+  NXP_LOG_ESE_D("Enter %s Retry Counter = %d", __FUNCTION__,
                 phNxpEseProto7816_3_Var.recoveryCounter);
   pcb = p_data[PH_PROPTO_7816_PCB_OFFSET];
   // memset(&phNxpEseProto7816_3_Var.phNxpEseRx_Cntx.rcvPcbBits, 0x00,
@@ -1443,10 +1428,8 @@ static ESESTATUS phNxpEseProto7816_ProcessResponse(void) {
   uint32_t data_len = 0;
   uint8_t* p_data = NULL;
   ESESTATUS status;
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   status = phNxpEseProto7816_GetRawFrame(&data_len, &p_data);
-  NXP_LOG_ESE_D("%s p_data ----> %p len ----> 0x%x", __FUNCTION__, p_data,
-                data_len);
+  NXP_LOG_ESE_D("%s: p_data %p len 0x%x", __FUNCTION__, p_data, data_len);
   if (ESESTATUS_SUCCESS == status) {
     /* Resetting the timeout counter */
     phNxpEseProto7816_3_Var.timeoutCounter = PH_PROTO_7816_VALUE_ZERO;
@@ -1688,11 +1671,12 @@ ESESTATUS phNxpEseProto7816_Transceive(phNxpEse_data* pCmd,
   ESESTATUS status = ESESTATUS_FAILED;
   ESESTATUS wStatus;
   phNxpEse_data pRes;
-  NXP_LOG_ESE_D("Enter %s ", __FUNCTION__);
   if ((NULL == pCmd) || (NULL == pRsp) ||
       (phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState !=
-       PH_NXP_ESE_PROTO_7816_IDLE))
+       PH_NXP_ESE_PROTO_7816_IDLE)) {
+    NXP_LOG_ESE_E("%s Invalid input or wrong state", __FUNCTION__);
     return status;
+  }
   phNxpEse_memset(&pRes, 0x00, sizeof(phNxpEse_data));
   /* Updating the transceive information to the protocol stack */
   phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState =
@@ -1700,8 +1684,9 @@ ESESTATUS phNxpEseProto7816_Transceive(phNxpEse_data* pCmd,
   phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.p_data = pCmd->p_data;
   phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.totalDataLen =
       pCmd->len;
-  NXP_LOG_ESE_D("Transceive data ptr 0x%p len:%d", pCmd->p_data, pCmd->len);
-  phNxpEseProto7816_SetFirstIframeContxt();
+  NXP_LOG_ESE_D("%s: data ptr %p len:%d", __FUNCTION__, pCmd->p_data,
+                pCmd->len);
+  status = phNxpEseProto7816_SetFirstIframeContxt();
 
   if (phPalEse_getTimer()->tx_timer != NULL) {
     phPalEse_startTimer(phPalEse_getTimer()->tx_timer);
