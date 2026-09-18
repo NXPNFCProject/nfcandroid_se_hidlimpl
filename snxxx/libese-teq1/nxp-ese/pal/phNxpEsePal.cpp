@@ -35,6 +35,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <string>
 
 /*!
  * \brief Normal mode header length
@@ -110,10 +111,10 @@ ESESTATUS phPalEse_open_and_configure(pphPalEse_Config_t pConfig,
 **
 *******************************************************************************/
 ESESTATUS phPalEse_ConfigTransport() {
-  unsigned long transportType =
-      EseConfig::getUnsigned(NAME_NXP_TRANSPORT, UNKNOWN);
-  ALOGD("phPalEse_ConfigTransport transport type %ld", transportType);
-  gpTransportObj = transportFactory.getTransport((transportIntf)transportType);
+  unsigned transportType = EseConfig::getUnsigned(NAME_NXP_TRANSPORT, UNKNOWN);
+  ALOGD("phPalEse_ConfigTransport transport type %u", transportType);
+  gpTransportObj =
+      transportFactory.getTransport((transportIntf)(transportType & 0xFFU));
   if (gpTransportObj == nullptr) {
     return ESESTATUS_FAILED;
   }
@@ -230,19 +231,22 @@ void phPalEse_print_packet(const char* pString, const uint8_t* p_data,
                            uint16_t len) {
   if (ese_log_level < NXPESE_LOGLEVEL_DEBUG) return;  // debug logs disabled
 
-  uint32_t i;
-  char print_buffer[len * 3 + 1];
+  std::string print_buffer;
+  print_buffer.reserve(len * 2 + 1);
 
-  memset(print_buffer, 0, sizeof(print_buffer));
-  for (i = 0; i < len; i++) {
-    if (snprintf(&print_buffer[i * 2], 3, "%02X", p_data[i]) < 0) {
-      NXP_LOG_ESE_E("%s: snprintf failed at index %d", __func__, i);
+  char byteStr[3];
+  for (uint32_t i = 0; i < len; i++) {
+    int ret = snprintf(byteStr, sizeof(byteStr), "%02X", p_data[i]);
+    if (ret < 0) {
+      NXP_LOG_ESE_E("%s: snprintf failed for byte index %u", __func__, i);
+      continue;
     }
+    print_buffer += byteStr;
   }
   if (0 == memcmp(pString, "SEND", 0x04)) {
-    NXP_LOG_ESE_I("NxpEseDataX len = %3d > %s", len, print_buffer);
+    NXP_LOG_ESE_I("NxpEseDataX len = %3d > %s", len, print_buffer.c_str());
   } else if (0 == memcmp(pString, "RECV", 0x04)) {
-    NXP_LOG_ESE_I("NxpEseDataR len = %3d > %s", len, print_buffer);
+    NXP_LOG_ESE_I("NxpEseDataR len = %3d > %s", len, print_buffer.c_str());
   }
   return;
 }
@@ -257,7 +261,7 @@ void phPalEse_print_packet(const char* pString, const uint8_t* p_data,
 ** Returns          None
 **
 *******************************************************************************/
-void phPalEse_sleep(long usec) {
+void phPalEse_sleep(uint32_t usec) {
   usleep(usec);
   return;
 }
@@ -273,7 +277,7 @@ void phPalEse_sleep(long usec) {
 *******************************************************************************/
 
 void* phPalEse_memset(void* buff, int val, size_t len) {
-  return memset(buff, val, len);
+  return memset(buff, static_cast<unsigned char>(val & 0xFF), len);
 }
 
 /*******************************************************************************
@@ -300,7 +304,7 @@ void* phPalEse_memcpy(void* dest, const void* src, size_t len) {
 **
 *******************************************************************************/
 
-void* phPalEse_memalloc(uint32_t size) { return malloc(size); }
+void* phPalEse_memalloc(uint64_t size) { return malloc(size); }
 
 /*******************************************************************************
 **

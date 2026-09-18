@@ -76,7 +76,7 @@ size_t ringbuffer_available(const ringbuffer_t* rb) {
 
 size_t ringbuffer_size(const ringbuffer_t* rb) {
   assert(rb);
-  if (rb->available > rb->total) return 0;
+  if (rb->available >= rb->total) return 0;
   return rb->total - rb->available;
 }
 
@@ -136,7 +136,7 @@ size_t ringbuffer_pop(ringbuffer_t* rb, uint8_t* p, size_t length) {
   assert(p);
 
   const size_t copied = ringbuffer_peek(rb, 0, p, length);
-  if (copied <= rb->total - rb->available) {
+  if (copied <= ringbuffer_size(rb)) {
     rb->head += copied;
     if (rb->head >= (rb->base + rb->total)) rb->head -= rb->total;
 

@@ -91,8 +91,8 @@ typedef struct phNxpEseNadInfo {
 typedef struct phNxpEse_Context {
   void* pDevHandle;                /*!<device handle */
   long nadPollingRetryTime;        /*!<polling retry for nod address */
-  long invalidFrame_Rnack_Delay;   /*!<delay before retrying when rnack is
-                                      received */
+  uint32_t invalidFrame_Rnack_Delay; /*!<delay before retrying when rnack is
+                                    received */
   phNxpEse_LibStatus EseLibStatus; /*!<Indicate if Ese Lib is open or closed */
   phNxpEse_initParams initParams;  /*!<init params */
   phNxpEse_SecureTimer_t secureTimerParams; /*!<secure timer params */

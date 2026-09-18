@@ -22,6 +22,10 @@
 
 #include "phNxpEsePal.h"
 
+#define STATIC_CAST_8(x) static_cast<uint8_t>(x & 0xFFU)
+#define STATIC_CAST_16(x) static_cast<uint16_t>(x & 0xFFFFU)
+#define STATIC_CAST_32(x) static_cast<uint32_t>(x & 0xFFFFFFFFU)
+
 /**
  * \addtogroup ISO7816-3_protocol_lib
  *
@@ -291,7 +295,7 @@ static uint8_t phNxpEseProto7816_ComputeLRC(unsigned char* p_buff,
   for (i = offset; i < length; i++) {
     LRC = LRC ^ p_buff[i];
   }
-  return (uint8_t)LRC;
+  return STATIC_CAST_8(LRC);
 }
 
 /******************************************************************************
@@ -373,7 +377,8 @@ static ESESTATUS phNxpEseProto7816_SendSFrame(sFrameInfo_t sFrameData) {
       }
       p_framebuff[2] = lenIFS;
       if (2 == lenIFS) {
-        p_framebuff[3] = (phNxpEseProto7816_3_Var.currentIFSDSize >> 8);
+        p_framebuff[3] =
+            STATIC_CAST_8((phNxpEseProto7816_3_Var.currentIFSDSize >> 8));
         p_framebuff[4] =
             (phNxpEseProto7816_3_Var.currentIFSDSize & EXTENDED_FRAME_MARKER);
       } else {
@@ -499,9 +504,10 @@ static ESESTATUS phNxpEseProto7816_sendRframe(rFrameTypes_t rFrameType) {
     /* This update is helpful in-case a R-NACK is transmitted from the MW */
     phNxpEseProto7816_3_Var.lastSentNonErrorframeType = RFRAME;
   }
-  recv_ack[1] |=
-      ((phNxpEseProto7816_3_Var.phNxpEseRx_Cntx.lastRcvdIframeInfo.seqNo ^ 1)
-       << 4);
+  recv_ack[1] = STATIC_CAST_8(
+      (recv_ack[1] |
+       ((phNxpEseProto7816_3_Var.phNxpEseRx_Cntx.lastRcvdIframeInfo.seqNo ^ 1U)
+        << 4)));
   NXP_LOG_ESE_D("%s recv_ack[1]:0x%x", __FUNCTION__, recv_ack[1]);
   recv_ack[3] =
       phNxpEseProto7816_ComputeLRC(recv_ack, 0x00, (sizeof(recv_ack) - 1));
@@ -532,7 +538,7 @@ static ESESTATUS phNxpEseProto7816_SendIframe(iFrameInfo_t iFrameData) {
   /* This update is helpful in-case a R-NACK is transmitted from the MW */
   phNxpEseProto7816_3_Var.lastSentNonErrorframeType = IFRAME;
   frame_len = (iFrameData.sendDataLen + PH_PROTO_7816_HEADER_LEN +
-               PH_PROTO_7816_CRC_LEN + 2);
+               PH_PROTO_7816_CRC_LEN + 2U);
 
   p_framebuff = (uint8_t*)phNxpEse_memalloc(frame_len * sizeof(uint8_t));
   if (NULL == p_framebuff) {
@@ -575,9 +581,11 @@ static ESESTATUS phNxpEseProto7816_SendIframe(iFrameInfo_t iFrameData) {
                     iFrameData.sendDataLen);
   }
 
-  p_framebuff[frame_len - 1] =
-      phNxpEseProto7816_ComputeLRC(p_framebuff, 0, (frame_len - 1));
-  NXP_LOG_ESE_D("I-Frame LRC:0x%x", p_framebuff[frame_len - 1]);
+  if (frame_len > 0) {
+    p_framebuff[frame_len - 1] =
+        phNxpEseProto7816_ComputeLRC(p_framebuff, 0, (frame_len - 1));
+    NXP_LOG_ESE_D("I-Frame LRC:0x%x", p_framebuff[frame_len - 1]);
+  }
 
   status = phNxpEseProto7816_SendRawFrame(frame_len, p_framebuff);
   if (iFrameData.isChained == false) {
@@ -701,6 +709,11 @@ static ESESTATUS phNxpEseProto7816_SetNextIframeContxt(void) {
  ******************************************************************************/
 static ESESTATUS phNxpEseProto7816_SaveIframeData(uint8_t* p_data,
                                                   uint32_t data_len) {
+  if (p_data == NULL || data_len == 0) {
+    NXP_LOG_ESE_E("%s Invalid I-frame data (p_data=%p, len=%u)", __FUNCTION__,
+                  p_data, data_len);
+    return ESESTATUS_FAILED;
+  }
   NXP_LOG_ESE_D("%s: Data[0]=0x%x len=%d Data[%d]=0x%x", __FUNCTION__,
                 p_data[0], data_len, data_len - 1, p_data[data_len - 1]);
   ESESTATUS status = phNxpEse_StoreDatainList(data_len, p_data);
@@ -1034,10 +1047,12 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
           phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
               SEND_R_ACK;
           if (EXTENDED_FRAME_MARKER == p_data[2] &&
-              (data_len > 6)) /* Checking for extended frame prologue */
+              (data_len > 6 &&
+               ((data_len - 6) <=
+                MAX_DATA_LEN))) /* Checking for extended frame prologue */
           {
             status = phNxpEseProto7816_SaveIframeData(&p_data[5], data_len - 6);
-          } else if (data_len > 4) {
+          } else if (data_len > 4 && ((data_len - 4) <= MAX_DATA_LEN)) {
             status = phNxpEseProto7816_SaveIframeData(&p_data[3], data_len - 4);
           } else {
             phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
@@ -1050,10 +1065,12 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
           phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
               IDLE_STATE;
           if (EXTENDED_FRAME_MARKER == p_data[2] &&
-              (data_len > 6)) /* Checking for extended frame prologue */
+              (data_len > 6 &&
+               ((data_len - 6) <=
+                MAX_DATA_LEN))) /* Checking for extended frame prologue */
           {
             status = phNxpEseProto7816_SaveIframeData(&p_data[5], data_len - 6);
-          } else if (data_len > 4) {
+          } else if (data_len > 4 && ((data_len - 4) <= MAX_DATA_LEN)) {
             status = phNxpEseProto7816_SaveIframeData(&p_data[3], data_len - 4);
           } else {
             phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.FrameType = RFRAME;
@@ -1686,7 +1703,7 @@ ESESTATUS phNxpEseProto7816_Transceive(phNxpEse_data* pCmd,
       pCmd->len;
   NXP_LOG_ESE_D("%s: data ptr %p len:%d", __FUNCTION__, pCmd->p_data,
                 pCmd->len);
-  status = phNxpEseProto7816_SetFirstIframeContxt();
+  (void)phNxpEseProto7816_SetFirstIframeContxt();
 
   if (phPalEse_getTimer()->tx_timer != NULL) {
     phPalEse_startTimer(phPalEse_getTimer()->tx_timer);
@@ -2093,8 +2110,8 @@ uint16_t phNxpEseProto7816_GetIfs(void) {
   NXP_LOG_ESE_D(
       "Enter %s current IFSC = %d", __FUNCTION__,
       phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.currentDataLenIFS);
-  return phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo
-      .currentDataLenIFS;
+  return STATIC_CAST_16(
+      phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.IframeInfo.currentDataLenIFS);
 }
 
 /******************************************************************************

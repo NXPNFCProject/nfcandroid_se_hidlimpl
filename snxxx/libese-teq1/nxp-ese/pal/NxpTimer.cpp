@@ -50,6 +50,7 @@ void NxpTimer::stopTimer() {
 
   NXP_LOG_ESE_D("%s Timer stopped", logtag.c_str());
 }
+
 unsigned long NxpTimer::totalDuration() {
   unsigned long duration = end_ts - start_ts;
 
@@ -57,6 +58,7 @@ unsigned long NxpTimer::totalDuration() {
 
   return duration;
 }
+
 void NxpTimer::resetTimer() {
   is_running = false;
   start_ts = end_ts = 0;

@@ -123,7 +123,9 @@ ThreadMutex::ThreadMutex() {
   if (pthread_mutex_init(&mMutex, &mutexAttr) != 0) {
     NXP_LOG_ESE_E("pthread_mutex_init failed");
   }
-  pthread_mutexattr_destroy(&mutexAttr);
+  if (pthread_mutexattr_destroy(&mutexAttr) != 0) {
+    NXP_LOG_ESE_E("pthread_mutexattr_destroy failed");
+  }
 }
 /*******************************************************************************
 **
@@ -134,7 +136,11 @@ ThreadMutex::ThreadMutex() {
 ** Returns:     none
 **
 *******************************************************************************/
-ThreadMutex::~ThreadMutex() { pthread_mutex_destroy(&mMutex); }
+ThreadMutex::~ThreadMutex() {
+  if (pthread_mutex_destroy(&mMutex) != 0) {
+    NXP_LOG_ESE_E("pthread_mutex_destroy failed");
+  }
+}
 
 /*******************************************************************************
 **
@@ -297,10 +303,16 @@ ESESTATUS NfcAdaptation::setEseUpdateState(void* p_data) {
 ThreadCondVar::ThreadCondVar() {
   pthread_condattr_t CondAttr;
 
-  pthread_condattr_init(&CondAttr);
-  pthread_cond_init(&mCondVar, &CondAttr);
+  if (pthread_condattr_init(&CondAttr) != 0) {
+    NXP_LOG_ESE_E("pthread_condattr_init failed");
+  }
+  if (pthread_cond_init(&mCondVar, &CondAttr) != 0) {
+    NXP_LOG_ESE_E("pthread_cond_init failed");
+  }
 
-  pthread_condattr_destroy(&CondAttr);
+  if (pthread_condattr_destroy(&CondAttr) != 0) {
+    NXP_LOG_ESE_E("pthread_condattr_destroy failed");
+  }
 }
 
 /*******************************************************************************
@@ -312,4 +324,8 @@ ThreadCondVar::ThreadCondVar() {
 ** Returns:     none
 **
 *******************************************************************************/
-ThreadCondVar::~ThreadCondVar() { pthread_cond_destroy(&mCondVar); }
+ThreadCondVar::~ThreadCondVar() {
+  if (pthread_cond_destroy(&mCondVar) != 0) {
+    NXP_LOG_ESE_E("pthread_cond_destroy failed");
+  }
+}

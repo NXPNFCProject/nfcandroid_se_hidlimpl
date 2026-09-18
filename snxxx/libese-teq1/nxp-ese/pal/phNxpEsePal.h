@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2018-2022, 2024-2025 NXP
+ *  Copyright 2018-2022, 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -42,7 +42,7 @@
  *
  * phPalEse_IoCtl
  */
-typedef enum {
+typedef enum : unsigned int {
   phPalEse_e_Invalid = 0,                         /*!< Invalid control code */
   phPalEse_e_ResetDevice = PH_PALESE_RESETDEVICE, /*!< Reset the device */
   phPalEse_e_ChipRst,              /*!< eSE Chip reset using ISO RST pin*/
@@ -197,7 +197,7 @@ void phPalEse_print_packet(const char* pString, const uint8_t* p_data,
  * \retval   void
  *
  */
-void phPalEse_sleep(long usec);
+void phPalEse_sleep(uint32_t usec);
 
 /**
  * \ingroup eSe_PAL
@@ -249,7 +249,7 @@ void* phPalEse_memcpy(void* dest, const void* src, size_t len);
  * \retval   void
  *
  */
-void* phPalEse_memalloc(uint32_t size);
+void* phPalEse_memalloc(uint64_t size);
 
 /**
  * \ingroup eSe_PAL

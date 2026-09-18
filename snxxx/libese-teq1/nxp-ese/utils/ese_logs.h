@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 NXP
+ * Copyright 2022, 2026 NXP
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,7 +18,7 @@
 #define NXPESELOG__H_INCLUDED
 #include <stdint.h>
 
-extern uint8_t ese_log_level;
+extern uint32_t ese_log_level;
 
 /* ####################### LOG LEVELS ################### */
 

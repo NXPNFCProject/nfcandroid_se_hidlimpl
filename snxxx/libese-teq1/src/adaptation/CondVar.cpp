@@ -58,8 +58,12 @@ using android::base::StringPrintf;
 *******************************************************************************/
 CondVar::CondVar() {
   pthread_condattr_t attr;
-  pthread_condattr_init(&attr);
-  pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+  if (pthread_condattr_init(&attr) != 0) {
+    LOG(ERROR) << "%s: pthread_condattr_init Failed!!!" << __func__;
+  }
+  if (pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) != 0) {
+    LOG(ERROR) << "%s: pthread_condattr_setclock Failed!!!" << __func__;
+  }
   memset(&mCondition, 0, sizeof(mCondition));
   int const res = pthread_cond_init(&mCondition, &attr);
   if (res) {

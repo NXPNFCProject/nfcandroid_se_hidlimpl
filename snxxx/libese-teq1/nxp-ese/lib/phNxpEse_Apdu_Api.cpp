@@ -24,6 +24,7 @@
 #include <log/log.h>
 #include <phNxpEse_Apdu_Api.h>
 #include <phNxpEse_Api.h>
+#include <vector>
 
 static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
                                         uint8_t** pcmd_data, uint32_t* cmd_len);
@@ -137,8 +138,6 @@ static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
                                         uint8_t** pcmd_data,
                                         uint32_t* cmd_len) {
   uint32_t cmd_total_len = MIN_HEADER_LEN; /* header is always 4 bytes */
-  uint8_t* pbuff = NULL;
-  uint32_t index = 0;
   uint8_t lc_len = 0;
   uint8_t le_len = 0;
 
@@ -196,85 +195,61 @@ static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
   NXP_LOG_ESE_D("%s cmd_total_len = %d, le_len = %d, lc_len = %d", __FUNCTION__,
                 cmd_total_len, le_len, lc_len);
 
-  pbuff = (uint8_t*)phNxpEse_calloc(cmd_total_len, sizeof(uint8_t));
-  if (pbuff == NULL) {
-    NXP_LOG_ESE_E("%s Error allocating memory", __FUNCTION__);
-    return ESESTATUS_INSUFFICIENT_RESOURCES;
-  }
-  *cmd_len = cmd_total_len;
-  *pcmd_data = pbuff;
-  index = 0;
-
-  *(pbuff + index) = pCmd->cla;
-  index++;
-
-  *(pbuff + index) = pCmd->ins;
-  index++;
-
-  *(pbuff + index) = pCmd->p1;
-  index++;
-
-  *(pbuff + index) = pCmd->p2;
-  index++;
+  std::vector<uint8_t> frame;
+  frame.reserve(cmd_total_len);
+  /* 4-byte header */
+  frame.push_back(pCmd->cla);
+  frame.push_back(pCmd->ins);
+  frame.push_back(pCmd->p1);
+  frame.push_back(pCmd->p2);
 
   /* lc_len can be 0, 1 or 3 bytes */
   if (lc_len > 0) {
     if (lc_len == 1) {
-      *(pbuff + index) = pCmd->lc;
-      index++;
+      frame.push_back((uint8_t)pCmd->lc);
     } else {
       /* extended cmd buffer*/
-      *(pbuff + index) = 0x00; /* three byte lc */
-      index++;
-      *(pbuff + index) = ((pCmd->lc & 0xFF00) >> 8);
-      index++;
-      *(pbuff + index) = (pCmd->lc & 0x00FF);
-      index++;
+      frame.push_back(0x00); /* three byte lc */
+      frame.push_back((uint8_t)((pCmd->lc & 0xFF00) >> 8));
+      frame.push_back((uint8_t)(pCmd->lc & 0x00FF));
     }
-    if (index + pCmd->lc > cmd_total_len) {
-      NXP_LOG_ESE_E("%s Copy has exceeded the scope of the buffer",
-                    __FUNCTION__);
-      return ESESTATUS_BUFFER_TOO_SMALL;
+    if (pCmd->pdata == NULL) {
+      NXP_LOG_ESE_E("%s Invalid data buffer from application", __FUNCTION__);
+      return ESESTATUS_INVALID_BUFFER;
     }
     /* copy the lc bytes data */
-    phNxpEse_memcpy((pbuff + index), pCmd->pdata, pCmd->lc);
-    index += pCmd->lc;
+    frame.insert(frame.end(), pCmd->pdata, pCmd->pdata + pCmd->lc);
   }
   /* le_len can be 0, 1, 2 or 3 bytes */
   if (le_len > 0) {
     if (le_len == 1) {
       if (pCmd->le == 256) {
         /* if le is 256 assign max value*/
-        *(pbuff + index) = 0x00;
+        frame.push_back(0x00);
       } else {
-        *(pbuff + index) = (uint8_t)pCmd->le;
+        frame.push_back((uint8_t)pCmd->le);
       }
-      index++;
     } else {
       if (pCmd->le == 65536) {
         if (le_len == 3) {
           /* assign max value */
-          *(pbuff + index) = 0x00; /* three byte le */
-          index++;
+          frame.push_back(0x00); /* three byte le */
         }
-        *(pbuff + index) = 0x00;
-        index++;
-        *(pbuff + index) = 0x00;
-        index++;
+        frame.push_back(0x00);
+        frame.push_back(0x00);
       } else {
         if (le_len == 3) {
-          *(pbuff + index) = 0x00; /* three byte le */
-          index++;
+          frame.push_back(0x00); /* three byte le */
         }
-        *(pbuff + index) = ((pCmd->le & 0x0000FF00) >> 8);
-        index++;
-        *(pbuff + index) = (pCmd->le & 0x000000FF);
-        index++;
+        frame.push_back((uint8_t)((pCmd->le & 0x0000FF00) >> 8));
+        frame.push_back((uint8_t)(pCmd->le & 0x000000FF));
       }
     }
   }
-  NXP_LOG_ESE_D("Exit %s cmd_total_len = %d, index = %d", __FUNCTION__, index,
-                cmd_total_len);
+  *pcmd_data = frame.data();
+  *cmd_len = (uint32_t)(frame.size() & 0xFFFFFFFFU);
+  NXP_LOG_ESE_D("Exit %s cmd_total_len = %d, index = %d", __FUNCTION__,
+                *cmd_len, cmd_total_len);
   return ESESTATUS_SUCCESS;
 }
 /** @} */

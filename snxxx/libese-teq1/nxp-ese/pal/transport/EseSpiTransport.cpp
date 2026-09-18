@@ -31,6 +31,7 @@
 #include <ese_logs.h>
 #include <fcntl.h>
 #include <hardware/nfc.h>
+#include <inttypes.h>
 #include <log/log.h>
 #include <phEseStatus.h>
 #include <phNxpEsePal.h>
@@ -67,8 +68,15 @@ static unsigned long int gsMaxSpiWriteRetryCnt = 10;
 **
 *******************************************************************************/
 void EseSpiTransport::Close(void* pDevHandle) {
+  const intptr_t handle = reinterpret_cast<intptr_t>(pDevHandle);
+  if (handle < std::numeric_limits<int>::min() ||
+      handle > std::numeric_limits<int>::max()) {
+    NXP_LOG_ESE_E("%s: invalid device handle %" PRIdPTR, __func__, handle);
+    return;
+  }
+  const int fd = static_cast<int>(handle);
   if (NULL != pDevHandle) {
-    close((intptr_t)pDevHandle);
+    close(fd);
   }
   return;
 }
@@ -201,7 +209,17 @@ retry:
 *******************************************************************************/
 int EseSpiTransport::Read(void* pDevHandle, uint8_t* pBuffer,
                           int nNbBytesToRead) {
-  return read((intptr_t)pDevHandle, (void*)pBuffer, (nNbBytesToRead));
+  const intptr_t handle = reinterpret_cast<intptr_t>(pDevHandle);
+  if (handle < std::numeric_limits<int>::min() ||
+      handle > std::numeric_limits<int>::max()) {
+    NXP_LOG_ESE_E("%s: invalid device handle %" PRIdPTR, __func__, handle);
+    return ESESTATUS_IOCTL_FAILED;
+  }
+  const int fd = static_cast<int>(handle);
+  if (nNbBytesToRead < 0) {
+    nNbBytesToRead = 0;
+  }
+  return read(fd, (void*)pBuffer, (nNbBytesToRead));
 }
 
 /*******************************************************************************
@@ -221,7 +239,7 @@ int EseSpiTransport::Read(void* pDevHandle, uint8_t* pBuffer,
 *******************************************************************************/
 int EseSpiTransport::Write(void* pDevHandle, uint8_t* pBuffer,
                            int nNbBytesToWrite) {
-  int ret = -1;
+  long ret = -1;
   int numWrote = 0;
   unsigned long int retryCount = 0;
   if (NULL == pDevHandle) {
@@ -239,8 +257,14 @@ int EseSpiTransport::Write(void* pDevHandle, uint8_t* pBuffer,
   while (numWrote < nNbBytesToWrite) {
     // usleep(5000);
     if (rf_status == 0) {
-      ret = write((intptr_t)pDevHandle, pBuffer + numWrote,
-                  nNbBytesToWrite - numWrote);
+      const intptr_t handle = reinterpret_cast<intptr_t>(pDevHandle);
+      if (handle < std::numeric_limits<int>::min() ||
+          handle > std::numeric_limits<int>::max()) {
+        NXP_LOG_ESE_E("%s: invalid device handle %" PRIdPTR, __func__, handle);
+        return ESESTATUS_IOCTL_FAILED;
+      }
+      const int fd = static_cast<int>(handle);
+      ret = write(fd, pBuffer + numWrote, nNbBytesToWrite - numWrote);
     } else {
       ret = -1;
     }
@@ -286,6 +310,13 @@ ESESTATUS EseSpiTransport::Ioctl(phPalEse_ControlCode_t eControlCode,
                                  void* pDevHandle, long level) {
   ESESTATUS ret = ESESTATUS_IOCTL_FAILED;
   int retioctl = 0x00;
+  const intptr_t handle = reinterpret_cast<intptr_t>(pDevHandle);
+  if (handle < std::numeric_limits<int>::min() ||
+      handle > std::numeric_limits<int>::max()) {
+    NXP_LOG_ESE_E("%s: invalid device handle %" PRIdPTR, __func__, handle);
+    return ESESTATUS_IOCTL_FAILED;
+  }
+  const int fd = static_cast<int>(handle);
 #if (NFC_NXP_ESE_VER == JCOP_VER_5_x)
   ese_nxp_IoctlInOutData_t inpOutData;
   inpOutData.inp.level = level;
@@ -299,8 +330,7 @@ ESESTATUS EseSpiTransport::Ioctl(phPalEse_ControlCode_t eControlCode,
       break;
 
     case phPalEse_e_SetSecureMode:
-      ret =
-          (ESESTATUS)ioctl((intptr_t)pDevHandle, ESE_SET_TRUSTED_ACCESS, level);
+      ret = (ESESTATUS)ioctl(fd, ESE_SET_TRUSTED_ACCESS, level);
       if (0x00 <= ret) {
         ret = ESESTATUS_SUCCESS;
       }
@@ -313,7 +343,7 @@ ESESTATUS EseSpiTransport::Ioctl(phPalEse_ControlCode_t eControlCode,
               ((GET_CHIP_OS_VERSION() == OS_VERSION_8_9))) {
             cmd = P61_SET_PWR;
           }
-          retioctl = ioctl((intptr_t)pDevHandle, cmd, level);
+          retioctl = ioctl(fd, cmd, level);
           if (0x00 <= retioctl) {
             ret = ESESTATUS_SUCCESS;
           }
@@ -334,7 +364,7 @@ ESESTATUS EseSpiTransport::Ioctl(phPalEse_ControlCode_t eControlCode,
       }
       break;
     case phPalEse_e_ResetProtection:
-      retioctl = ioctl((intptr_t)pDevHandle, PERFORM_RESET_PROTECTION, level);
+      retioctl = ioctl(fd, PERFORM_RESET_PROTECTION, level);
       if (0x00 <= retioctl) {
         ret = ESESTATUS_SUCCESS;
       } else {
@@ -344,7 +374,7 @@ ESESTATUS EseSpiTransport::Ioctl(phPalEse_ControlCode_t eControlCode,
       break;
     case phPalEse_e_GpioReset:
       if (5 == level) {
-        retioctl = ioctl((intptr_t)pDevHandle, P61_SET_PWR, level);
+        retioctl = ioctl(fd, P61_SET_PWR, level);
         if (0x00 <= retioctl) {
           ret = ESESTATUS_SUCCESS;
         }
@@ -354,7 +384,7 @@ ESESTATUS EseSpiTransport::Ioctl(phPalEse_ControlCode_t eControlCode,
       break;
     case phPalEse_e_ColdReset:
       if (5 == level) {
-        retioctl = ioctl((intptr_t)pDevHandle, ESE_PERFORM_COLD_RESET, level);
+        retioctl = ioctl(fd, ESE_PERFORM_COLD_RESET, level);
         if (0x00 <= retioctl) {
           ret = ESESTATUS_SUCCESS;
         }

@@ -68,7 +68,7 @@ static unsigned long int app_wtx_cnt = RESET_APP_WTX_COUNT;
 /* ESE Context structure */
 phNxpEse_Context_t nxpese_ctxt;
 
-uint8_t ese_log_level = 0;
+uint32_t ese_log_level = 0;
 
 /******************************************************************************
  * Function         printSeHalVersion
@@ -806,13 +806,13 @@ ESESTATUS phNxpEse_read(uint32_t* data_len, uint8_t** pp_data) {
 static int phNxpEse_readPacket(void* pDevHandle, uint8_t* pBuffer,
                                int nNbBytesToRead) {
   bool flushData = false;
-  int ret = -1;
+  int ret;
   int sof_counter = 0; /* one read may take 1 ms*/
   int total_count = 0, numBytesToRead = 0, headerIndex = 0;
 
   NXP_LOG_ESE_D("%s Enter", __FUNCTION__);
 
-  int max_sof_counter = 0;
+  long max_sof_counter = 0;
   /*Max retry to get SOF in case of chaining*/
   if (poll_sof_chained_delay == 1) {
     /*Wait Max for 1.3 sec before retry/recovery*/
@@ -832,7 +832,7 @@ static int phNxpEse_readPacket(void* pDevHandle, uint8_t* pBuffer,
   }
   NXP_LOG_ESE_D(
       "read() max_sof_counter: "
-      "%X ESE_POLL_TIMEOUT %2X",
+      "%lX ESE_POLL_TIMEOUT %2X",
       max_sof_counter, ESE_POLL_TIMEOUT);
   do {
     ret = phPalEse_read(pDevHandle, pBuffer, 2);
@@ -1144,7 +1144,7 @@ void* phNxpEse_memcpy(void* dest, const void* src, size_t len) {
  * Returns          Return pointer to allocated memory or NULL.
  *
  ******************************************************************************/
-void* phNxpEse_memalloc(uint32_t size) {
+void* phNxpEse_memalloc(uint64_t size) {
   return phPalEse_memalloc(size);
   ;
 }
@@ -1260,7 +1260,7 @@ void phNxpEse_setWtxCountLimit(unsigned long int wtxCount) {
  *
  ******************************************************************************/
 bool phNxpEse_isPriorityAccessEnabled(void) {
-  uint8_t isPriorityAccess = 0;
+  uint32_t isPriorityAccess = 0;
   if (EseConfig::hasKey(NAME_NXP_SE_PRIORITY_ACCESS)) {
     isPriorityAccess = EseConfig::getUnsigned(NAME_NXP_SE_PRIORITY_ACCESS);
   }
