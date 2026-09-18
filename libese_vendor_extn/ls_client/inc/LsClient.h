@@ -91,7 +91,7 @@ tLSC_STATUS LsClient_SemsSendGetDataCmd(uint8_t INS, uint8_t p2,
 *******************************************************************************/
 tLSC_STATUS LsClient_SemsDeSelect();
 
-void* phLS_memset(void* buff, int val, size_t len);
+void* phLS_memset(void* buff, uint8_t val, size_t len);
 void* phLS_memcpy(void* dest, const void* src, size_t len);
 void* phLS_memalloc(uint32_t size);
 void phLS_free(void* ptr);

@@ -229,7 +229,7 @@ void updateLsAid(uint8_t intfInfo) {
   fclose(fAID_MEM);
 }
 #endif
-void* phLS_memset(void* buff, int val, size_t len) {
+void* phLS_memset(void* buff, uint8_t val, size_t len) {
   return memset(buff, val, len);
 }
 

@@ -31,6 +31,8 @@
 #include "IChannel.h"
 #include "LsClient.h"
 
+#define LS_MAX_CHANNELS 10
+#define LSC_TRANSCIEVE_MAX_DATA 1024U
 typedef struct Lsc_ChannelInfo {
   uint8_t channel_id;
   bool isOpend;
@@ -38,11 +40,11 @@ typedef struct Lsc_ChannelInfo {
 
 typedef struct Lsc_TranscieveInfo {
   int32_t timeout;
-  uint8_t sRecvData[1024];
-  uint8_t sSendData[1024];
+  uint8_t sRecvData[LSC_TRANSCIEVE_MAX_DATA];
+  uint8_t sSendData[LSC_TRANSCIEVE_MAX_DATA];
   uint32_t sSendlength;
   int sRecvlength;
-  uint8_t sTemp_recvbuf[1024];
+  uint8_t sTemp_recvbuf[LSC_TRANSCIEVE_MAX_DATA];
 } Lsc_TranscieveInfo_t;
 
 typedef struct Lsc_ImageInfo {
@@ -55,7 +57,7 @@ typedef struct Lsc_ImageInfo {
   char fls_RespPath[384];
   uint64_t bytes_wrote;
   int64_t fls_start_offset;
-  Lsc_ChannelInfo_t Channel_Info[10];
+  Lsc_ChannelInfo_t Channel_Info[LS_MAX_CHANNELS];
   uint8_t channel_cnt;
   bool isUpdaterMode;
 } Lsc_ImageInfo_t;
@@ -103,6 +105,7 @@ static const uint8_t SelectSEMSUpdater[] = {0xA4, 0x04, 0x00, 0x0D, 0xA0, 0x00,
 #define NUM_LS_AIDS 0x03
 #define LEN_LS_AID 0x16
 #define LS_SELF_UPDATE_AID_IDX 2
+#define LS_READ_BUF_MAX 1024
 #ifndef NXP_LS_AID
 static uint8_t ArrayOfAIDs[NUM_LS_AIDS][LEN_LS_AID] = {
     {0x12, 0x00, 0xA4, 0x04, 0x00, 0x0D, 0xA0, 0x00, 0x00, 0x03, 0x96,
@@ -180,6 +183,11 @@ static uint8_t ArrayOfAIDs[NOOFAIDS][LENOFAIDS] = {
 #define STORE_DATA_INS 0xE2
 #define STORE_DATA_LEN 32
 #define STORE_DATA_TAG 0x4F
+
+#define STATIC_CAST_8(x) static_cast<uint8_t>(x & 0xFFU)
+#define STATIC_CAST_16(x) static_cast<uint16_t>(x & 0xFFFFU)
+#define STATIC_CAST_32(x) static_cast<uint32_t>(x & 0xFFFFFFFFU)
+
 static const char* AID_MEM_PATH[2] = {
     "/data/vendor/nfc/AID_MEM.txt", "/data/vendor/secure_element/AID_MEM.txt"};
 static const char* LS_STATUS_PATH[2] = {
@@ -492,7 +500,7 @@ tLSC_STATUS LSC_Check_KeyIdentifier(Lsc_ImageInfo_t* Os_info,
                                     tLSC_STATUS status,
                                     Lsc_TranscieveInfo_t* pTranscv_Info,
                                     uint8_t* temp_buf, tLSC_STATUS flag,
-                                    int32_t wNewLen);
+                                    uint32_t wNewLen);
 
 /*******************************************************************************
 **
@@ -539,7 +547,7 @@ tLSC_STATUS Process_SelectRsp(uint8_t* Recv_data, uint32_t Recv_len);
 ** Returns:         Number of Length bytes
 **
 *******************************************************************************/
-uint8_t Numof_lengthbytes(uint8_t* read_buf, int32_t* wLen);
+uint8_t Numof_lengthbytes(uint8_t* read_buf, uint32_t* wLen);
 
 #ifdef JCOP3_WR
 tLSC_STATUS Send_Backall_Loadcmds(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,

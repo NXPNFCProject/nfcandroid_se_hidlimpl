@@ -31,6 +31,7 @@
 #undef LOG_TAG
 #define LOG_TAG "LsLib"
 
+#define LS_BUF_INDEX_VALID(idx) ((idx) < LS_READ_BUF_MAX)
 static const char* LibSWVersion = "v1.0";
 static pLsc_Dwnld_Context_t gpLsc_Dwnld_Context = NULL;
 static int32_t gTransceiveTimeout = 120000;
@@ -184,10 +185,10 @@ tLSC_STATUS LsLib_SendCmd(uint8_t ins, uint8_t p2, std::vector<uint8_t>& resp) {
   ALOGD("%s: Calling Secure Element Transceive", fn);
   transStat = LSC_Transceive(&cmdApdu, &rspApdu);
   phLS_free(cmdApdu.p_data);
-  if ((transStat != STATUS_SUCCESS) && (rspApdu.len == 0x00)) {
+  if ((transStat != STATUS_SUCCESS) || (rspApdu.p_data == NULL)) {
     status = STATUS_FAILED;
     ALOGE("%s: SE transceive failed status = 0x%X", fn, status);
-  } else if ((rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
+  } else if ((rspApdu.len >= 2) && (rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
              (rspApdu.p_data[rspApdu.len - 1] == 0x00)) {
     ALOGI("GETDATA CMD is successful");
     resp.assign(&rspApdu.p_data[0], &rspApdu.p_data[0] + rspApdu.len);
@@ -339,7 +340,7 @@ tLSC_STATUS LSC_OpenChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
     ALOGD("%s: Calling Secure Element Transceive", fn);
     transStat = LSC_Transceive(&cmdApdu, &rspApdu);
 
-    if (transStat != STATUS_SUCCESS && (rspApdu.len < 0x03)) {
+    if ((transStat != STATUS_SUCCESS) || (rspApdu.len < 0x03)) {
       if (rspApdu.len == 0x02)
         memcpy(&lsExecuteResp[2], &rspApdu.p_data[rspApdu.len - 2], 2);
       status = STATUS_FAILED;
@@ -399,7 +400,7 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 #endif
     if (semsPresent) {
       if (Os_info->isUpdaterMode) {
-        cmdApdu.len = static_cast<int32_t>(AID_ARRAY[0]);
+        cmdApdu.len = AID_ARRAY[0];
         ALOGD("UpdaterMode AID is: %s",
               toString(std::vector<uint8_t>(&AID_ARRAY[2],
                                             (&AID_ARRAY[2] + cmdApdu.len - 1)))
@@ -446,7 +447,7 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 
     tLSC_STATUS transStat = LSC_Transceive(&cmdApdu, &rspApdu);
 
-    if (transStat != STATUS_SUCCESS && (rspApdu.len == 0x00)) {
+    if ((transStat != STATUS_SUCCESS) || (rspApdu.p_data == NULL)) {
       status = STATUS_FAILED;
       ALOGE("%s: SE transceive failed status = 0x%X", fn, status);
     } else if ((rspApdu.len > 2 && (rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
@@ -455,7 +456,13 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       status = Process_SelectRsp(&rspApdu.p_data[0], (rspApdu.len - 2));
 #else
       const uint8_t cnt = Os_info->channel_cnt;
-      if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+      if (cnt >=
+          LS_MAX_CHANNELS) {  // LS_MAX_CHANNELS = 10 (size of Channel_Info[])
+        ALOGE("%s: channel table full (cnt=%d), cannot open more channels", fn,
+              cnt);
+        phLS_free(cmdApdu.p_data);
+        return STATUS_FAILED;
+      } else {
         Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[0];
         ALOGD("Channel_cnt = %d channel_id= %d", cnt,
               Os_info->Channel_Info[cnt].channel_id);
@@ -496,7 +503,7 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
              sizeof(SelectSEMSUpdater));
       transStat = LSC_Transceive(&cmdApdu, &rspApdu);
 
-      if (transStat != STATUS_SUCCESS && (rspApdu.len == 0x00)) {
+      if (transStat != STATUS_SUCCESS || (rspApdu.p_data == NULL)) {
         status = STATUS_FAILED;
         ALOGE("%s: SE transceive failed status = 0x%X", fn, status);
       } else if (rspApdu.len >= 2 &&
@@ -506,7 +513,13 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
         status = Process_SelectRsp(rspApdu.p_data, (rspApdu.len - 2));
 #else
         const uint8_t cnt = Os_info->channel_cnt;
-        if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+        if (cnt >=
+            LS_MAX_CHANNELS) {  // LS_MAX_CHANNELS = 10 (size of Channel_Info[])
+          ALOGE("%s: channel table full (cnt=%d), cannot open more channels",
+                fn, cnt);
+          phLS_free(cmdApdu.p_data);
+          return STATUS_FAILED;
+        } else {
           Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[0];
           Os_info->Channel_Info[cnt].isOpend = true;
           Os_info->channel_cnt++;
@@ -563,20 +576,23 @@ tLSC_STATUS LSC_StoreData(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       ALOGE("%s: Failed to allocate memory for cmd apdu", __func__);
       return STATUS_FAILED;
     }
-    int32_t xx = 0, len = 0;
-    len = StoreData[1] + 2;  //+2 offset is for tag value and length byte
+    uint32_t xx = 0, len = 0;
+    len = StoreData[1] + 2U;  //+2 offset is for tag value and length byte
     cmdApdu.p_data[xx++] =
         STORE_DATA_CLA | (Os_info->Channel_Info[0].channel_id);
     cmdApdu.p_data[xx++] = STORE_DATA_INS;
     cmdApdu.p_data[xx++] = 0x00;  // P1
     cmdApdu.p_data[xx++] = 0x00;  // P2
-    cmdApdu.p_data[xx++] = len;
+    cmdApdu.p_data[xx++] = STATIC_CAST_8(len);
+    if ((xx + len) > cmdApdu.len) {
+      phLS_free(cmdApdu.p_data);
+      return status;
+    }
     memcpy(&(cmdApdu.p_data[xx]), StoreData, len);
-
     ALOGD("%s: Calling Secure Element Transceive", fn);
     const tLSC_STATUS transStat = LSC_Transceive(&cmdApdu, &rspApdu);
     phLS_free(cmdApdu.p_data);
-    if ((transStat != STATUS_SUCCESS) && (rspApdu.len == 0x00)) {
+    if ((transStat != STATUS_SUCCESS) || (rspApdu.p_data == NULL) ||(rspApdu.len < 2)) {
       status = STATUS_FAILED;
       ALOGE("%s: SE transceive failed status = 0x%X", fn, status);
     } else if ((rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
@@ -606,10 +622,11 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                            Lsc_TranscieveInfo_t* pTranscv_Info) {
   static const char fn[] = "LSC_loadapplet";
   int wResult;
-  int32_t wLen = 0;
+  uint32_t wLen = 0;
   uint8_t temp_buf[1024];
   uint8_t len_byte = 0, offset = 0;
   bool reachEOFCheck = false;
+  unsigned long fls_size = 0;
   tLSC_STATUS tag40_found = STATUS_FAILED;
 
   if (Os_info == NULL || pTranscv_Info == NULL) {
@@ -647,6 +664,11 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
     ALOGE("Error ftelling file %s", strerror(errno));
     goto exit;
   }
+  fls_size = static_cast<unsigned long>(Os_info->fls_size);
+  if (Os_info->fls_start_offset < 0L) {
+    ALOGE("Invalid start offset %ld", Os_info->fls_start_offset);
+    goto exit;
+  }
   wResult = fseek(Os_info->fp, 0L + Os_info->fls_start_offset, SEEK_SET);
   if (wResult) {
     ALOGE("Error seeking start image file %s", strerror(errno));
@@ -660,7 +682,7 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
   if (status != STATUS_OKAY) {
     goto exit;
   }
-  while (!feof(Os_info->fp) && (Os_info->bytes_read < Os_info->fls_size)) {
+  while (!feof(Os_info->fp) && (Os_info->bytes_read < fls_size)) {
     offset = 0;
     /*Check if the certificate/ is verified or not*/
     memset(temp_buf, 0, sizeof(temp_buf));
@@ -677,7 +699,7 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       /*
        * start sending the packet to Lsc
        * */
-      offset = offset + 1;
+      offset = STATIC_CAST_16(offset + 1U);
       len_byte = Numof_lengthbytes(&temp_buf[offset], &wLen);
       /*If the len data not present or
        * len is less than or equal to 32*/
@@ -731,7 +753,7 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       ALOGD("TAGID: Encountered again certificate tag 7F21");
       if (tag40_found == STATUS_OKAY) {
         ALOGD("2nd Script processing starts with reselect");
-        offset = offset + 2;
+        offset = STATIC_CAST_16(offset + 2U);
         len_byte = Numof_lengthbytes(&temp_buf[offset], &wLen);
         status =
             LSC_Check_KeyIdentifier(Os_info, status, pTranscv_Info, temp_buf,
@@ -789,6 +811,9 @@ tLSC_STATUS LSC_loadapplet(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
   return status;
 exit:
   wResult = fclose(Os_info->fp);
+  if (wResult != 0) {
+    ALOGE("%s: fclose Os_info->fp failed. errno: %d", fn, errno);
+  }
   if (Os_info->bytes_wrote == 0xAA) {
     if (fclose(Os_info->fResp) != 0) {
       ALOGE("%s: fclose Os_info->fResp failed. errno: %d", fn, errno);
@@ -815,25 +840,27 @@ tLSC_STATUS LSC_Check_KeyIdentifier(Lsc_ImageInfo_t* Os_info,
                                     tLSC_STATUS status,
                                     Lsc_TranscieveInfo_t* pTranscv_Info,
                                     uint8_t* temp_buf, tLSC_STATUS flag,
-                                    int32_t wNewLen) {
+                                    uint32_t wNewLen) {
   static const char fn[] = "LSC_Check_KeyIdentifier";
   uint16_t offset;
   status = STATUS_FAILED;
-  uint8_t read_buf[1024] = {0};
-  int32_t wLen;
+  uint8_t read_buf[LS_READ_BUF_MAX] = {0};
+  uint32_t wLen;
   uint8_t certf_found = STATUS_FAILED;
   ALOGD("%s: enter", fn);
 
-  if (Os_info == NULL || Os_info->fp == NULL) {
+  if (Os_info == NULL || Os_info->fp == NULL || Os_info->fls_size < 0) {
     ALOGE("%s: Invalid parameter", fn);
     return STATUS_FAILED;
   }
-  while (!feof(Os_info->fp) && (Os_info->bytes_read < Os_info->fls_size)) {
+  while (!feof(Os_info->fp) &&
+         (Os_info->bytes_read < static_cast<unsigned>(Os_info->fls_size))) {
     offset = 0x00;
     if (flag == STATUS_OKAY) {
       /*If the 7F21 TAG is already read and available in temp_buf: After TAG
        * 40*/
       if (temp_buf != NULL) {
+        if (wNewLen >= LS_READ_BUF_MAX) return status;
         memcpy(read_buf, temp_buf, wNewLen);
       }
       status = STATUS_OKAY;
@@ -875,11 +902,11 @@ tLSC_STATUS LSC_Check_KeyIdentifier(Lsc_ImageInfo_t* Os_info,
     {
       // TODO check the SElect cmd response and return status accordingly
       ALOGD("TAGID: TAG_JSBL_HDR_ID");
-      offset = offset + 1;
+      offset = STATIC_CAST_16(offset + 1U);
       uint16_t len_byte = Numof_lengthbytes(&read_buf[offset], &wLen);
       offset = offset + len_byte;
       if (read_buf[offset] == TAG_SIGNATURE_ID) {
-        offset = offset + 1;
+        offset = STATIC_CAST_16(offset + 1U);
         len_byte = Numof_lengthbytes(&read_buf[offset], &wLen);
         offset = offset + len_byte;
         ALOGE("TAGID: TAG_SIGNATURE_ID");
@@ -890,7 +917,7 @@ tLSC_STATUS LSC_Check_KeyIdentifier(Lsc_ImageInfo_t* Os_info,
         pTranscv_Info->sSendData[1] = 0xA0;
         pTranscv_Info->sSendData[2] = 0x00;
         pTranscv_Info->sSendData[3] = 0x00;
-        pTranscv_Info->sSendData[4] = wLen;
+        pTranscv_Info->sSendData[4] = STATIC_CAST_8(wLen);
 
         memcpy(&(pTranscv_Info->sSendData[5]), &read_buf[offset], wLen);
         ALOGE("%s: start transceive for length %ld", fn,
@@ -923,7 +950,8 @@ tLSC_STATUS LSC_Check_KeyIdentifier(Lsc_ImageInfo_t* Os_info,
 *******************************************************************************/
 tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
   static const char fn[] = "LSC_ReadScript";
-  int32_t wCount, wLen, wIndex = 0;
+  int32_t wCount, wIndex = 0;
+  uint32_t wLen = 0;
   uint8_t len_byte;
   int wResult = 0;
   tLSC_STATUS status = STATUS_FAILED;
@@ -938,6 +966,10 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
   }
 
   for (wCount = 0; (wCount < 2 && !feof(Os_info->fp)); wCount++, wIndex++) {
+    if (!LS_BUF_INDEX_VALID(wIndex)) { /* guard ON wIndex, AT the access */
+      ALOGE("%s: read_buf index overflow", fn);
+      return STATUS_FAILED;
+    }
     wResult = FSCANF_BYTE(Os_info->fp, "%2X",
                           static_cast<uint8_t*>(&read_buf[wIndex]));
 
@@ -965,10 +997,14 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
   if (wResult == 0) {
     return STATUS_FAILED;
   }
-  Os_info->bytes_read = Os_info->bytes_read + (wCount * 2);
+  Os_info->bytes_read = Os_info->bytes_read + (wCount * 2U);
 
   if ((read_buf[0] == 0x7f) && (read_buf[1] == 0x21)) {
     for (wCount = 0; (wCount < 1 && !feof(Os_info->fp)); wCount++, wIndex++) {
+      if (!LS_BUF_INDEX_VALID(wIndex)) { /* guard ON wIndex, AT the access */
+        ALOGE("%s: read_buf index overflow", fn);
+        return STATUS_FAILED;
+      }
       wResult = FSCANF_BYTE(Os_info->fp, "%2X",
                             static_cast<uint8_t*>(&read_buf[wIndex]));
     }
@@ -977,7 +1013,7 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
       return STATUS_FAILED;
     }
     /*Read_Script from wCount*2 to wCount*1 */
-    Os_info->bytes_read = Os_info->bytes_read + (wCount * 2);
+    Os_info->bytes_read = Os_info->bytes_read + (wCount * 2U);
     lenOff = 2;
   } else if ((read_buf[0] == 0x40) || (read_buf[0] == 0x60)) {
     lenOff = 1;
@@ -993,6 +1029,10 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
       return STATUS_FAILED;
     }
   }
+  if (!LS_BUF_INDEX_VALID(lenOff + 2)) {
+    ALOGE("%s: lenOff out of bounds", fn);
+    return STATUS_FAILED;
+  }
 
   if (read_buf[lenOff] == 0x00) {
     ALOGE("Invalid length zero");
@@ -1005,6 +1045,10 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
 
     if (len_byte == 0x02) {
       for (wCount = 0; (wCount < 1 && !feof(Os_info->fp)); wCount++, wIndex++) {
+        if (!LS_BUF_INDEX_VALID(wIndex)) { /* guard ON wIndex, AT the access */
+          ALOGE("%s: read_buf index overflow", fn);
+          return STATUS_FAILED;
+        }
         wResult = FSCANF_BYTE(Os_info->fp, "%2X",
                               static_cast<uint8_t*>(&read_buf[wIndex]));
       }
@@ -1014,10 +1058,14 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
       }
 
       wLen = read_buf[lenOff + 1];
-      Os_info->bytes_read = Os_info->bytes_read + (wCount * 2);
+      Os_info->bytes_read = Os_info->bytes_read + (wCount * 2U);
       ALOGD("%s: Length of Read Script in len_byte= 0x02 is 0x%x ", fn, wLen);
     } else if (len_byte == 0x03) {
       for (wCount = 0; (wCount < 2 && !feof(Os_info->fp)); wCount++, wIndex++) {
+        if (!LS_BUF_INDEX_VALID(wIndex)) { /* guard ON wIndex, AT the access */
+          ALOGE("%s: read_buf index overflow", fn);
+          return STATUS_FAILED;
+        }
         wResult = FSCANF_BYTE(Os_info->fp, "%2X",
                               static_cast<uint8_t*>(&read_buf[wIndex]));
       }
@@ -1026,7 +1074,7 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
         return STATUS_FAILED;
       }
 
-      Os_info->bytes_read = Os_info->bytes_read + (wCount * 2);
+      Os_info->bytes_read = Os_info->bytes_read + (wCount * 2U);
       wLen = read_buf[lenOff + 1];  // Length of the packet send to LSC
       wLen = ((wLen << 8) | (read_buf[lenOff + 2]));
       ALOGD("%s: Length of Read Script in len_byte= 0x03 is 0x%x ", fn, wLen);
@@ -1041,6 +1089,10 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
   }
 
   for (wCount = 0; (wCount < wLen && !feof(Os_info->fp)); wCount++, wIndex++) {
+    if (!LS_BUF_INDEX_VALID(wIndex)) { /* guard ON wIndex, AT the access */
+      ALOGE("%s: read_buf index overflow", fn);
+      return STATUS_FAILED;
+    }
     wResult = FSCANF_BYTE(Os_info->fp, "%2X",
                           static_cast<uint8_t*>(&read_buf[wIndex]));
   }
@@ -1050,7 +1102,7 @@ tLSC_STATUS LSC_ReadScript(Lsc_ImageInfo_t* Os_info, uint8_t* read_buf) {
     return status;
   } else {
     Os_info->bytes_read =
-        Os_info->bytes_read + (wCount * 2) + 1;  // not sure why 2 added
+        Os_info->bytes_read + (wCount * 2U) + 1U;  // not sure why 2 added
     status = STATUS_OKAY;
   }
 
@@ -1084,6 +1136,12 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       chanl_open_cmd = true;
     } else {
       ALOGE("Channel close");
+      if (Os_info->channel_cnt >=
+          LS_MAX_CHANNELS) {  // LS_MAX_CHANNELS = 10 (size of Channel_Info[])
+        ALOGE("%s: channel table full (cnt=%d), cannot open more channels", fn,
+              Os_info->channel_cnt);
+        return status;
+      }
       for (uint8_t cnt = 0; cnt < Os_info->channel_cnt; cnt++) {
         if (Os_info->Channel_Info[cnt].channel_id ==
             pTranscv_Info->sSendData[3]) {
@@ -1097,7 +1155,7 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
   phLS_memset(&cmdApdu, 0x00, sizeof(phNxpLs_data));
   phLS_memset(&rspApdu, 0x00, sizeof(phNxpLs_data));
 
-  cmdApdu.len = static_cast<int32_t>(pTranscv_Info->sSendlength);
+  cmdApdu.len = pTranscv_Info->sSendlength;
   cmdApdu.p_data =
       static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
   if (cmdApdu.p_data == NULL) {
@@ -1108,7 +1166,7 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 
   transStat = LSC_Transceive(&cmdApdu, &rspApdu);
   phLS_free(cmdApdu.p_data);
-  if (transStat != STATUS_SUCCESS) {
+  if (transStat != STATUS_SUCCESS || (rspApdu.p_data == NULL)) {
     ALOGE("%s: Transceive failed; status=0x%X", fn, transStat);
   } else {
     if (chanl_open_cmd == true) {
@@ -1117,7 +1175,13 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
            (rspApdu.p_data[rspApdu.len - 1] == 0x00))) {
         ALOGE("open channel success");
         const uint8_t cnt = Os_info->channel_cnt;
-        if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+        if (cnt >=
+            LS_MAX_CHANNELS) {  // LS_MAX_CHANNELS = 10 (size of Channel_Info[])
+          ALOGE("%s: channel table full (cnt=%d), cannot open more channels",
+                fn, cnt);
+          status = STATUS_FAILED;
+          // skip the write + channel_cnt++ ; handle as error
+        } else {
           Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[rspApdu.len - 3];
           Os_info->Channel_Info[cnt].isOpend = true;
           Os_info->channel_cnt++;
@@ -1163,6 +1227,11 @@ tLSC_STATUS LSC_SendtoLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 
   phLS_memset(&cmdApdu, 0x00, sizeof(phNxpLs_data));
   phLS_memset(&rspApdu, 0x00, sizeof(phNxpLs_data));
+  if (pTranscv_Info->sSendlength == 0 ||
+      pTranscv_Info->sSendlength > sizeof(pTranscv_Info->sSendData)) {
+    ALOGE("%s: invalid sSendlength %u", fn, pTranscv_Info->sSendlength);
+    return STATUS_FAILED;
+  }
   cmdApdu.len = pTranscv_Info->sSendlength;
   cmdApdu.p_data =
       static_cast<uint8_t*>(phLS_memalloc(cmdApdu.len * sizeof(uint8_t)));
@@ -1174,7 +1243,7 @@ tLSC_STATUS LSC_SendtoLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 
   transStat = LSC_Transceive(&cmdApdu, &rspApdu);
 
-  if (transStat != STATUS_SUCCESS) {
+  if (transStat != STATUS_SUCCESS || (rspApdu.p_data == NULL)) {
     ALOGE("%s: Transceive failed; status=0x%X", fn, transStat);
   } else {
     if (rspApdu.len > sizeof(pTranscv_Info->sRecvData)) {
@@ -1211,7 +1280,8 @@ tLSC_STATUS LSC_CloseChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
   phNxpLs_data rspApdu;
   ALOGD("%s: enter", fn);
 
-  if (Os_info == NULL || pTranscv_Info == NULL) {
+  if (Os_info == NULL || pTranscv_Info == NULL ||
+      Os_info->channel_cnt > LS_MAX_CHANNELS) {
     ALOGE("Invalid parameter");
   } else {
     uint8_t cnt = 0;
@@ -1238,9 +1308,10 @@ tLSC_STATUS LSC_CloseChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
 
       transStat = LSC_Transceive(&cmdApdu, &rspApdu);
       phLS_free(cmdApdu.p_data);
-      if (transStat != STATUS_SUCCESS && rspApdu.len < 2) {
+      if (transStat != STATUS_SUCCESS || (rspApdu.p_data == NULL)) {
         ALOGE("%s: Transceive failed; status=0x%X", fn, transStat);
-      } else if ((rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
+      } else if ((rspApdu.len >= 2) &&
+                 (rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
                  (rspApdu.p_data[rspApdu.len - 1] == 0x00)) {
         ALOGE("Close channel id = 0x0%x is success",
               Os_info->Channel_Info[cnt].channel_id);
@@ -1327,11 +1398,20 @@ tLSC_STATUS LSC_ProcessResp(Lsc_ImageInfo_t* image_info, int32_t recvlen,
     recursion_depth++;
     if (temp_len != 0) {
       memcpy((trans_info->sTemp_recvbuf + temp_len), RecvData, (recvlen - 2));
+      if ((temp_len + (recvlen - 2)) > LSC_TRANSCIEVE_MAX_DATA) {
+        ALOGE("%s: temp_len + (recvlen - 2) %u exceeds sSendData buffer", fn,
+              (temp_len + (recvlen - 2)));
+        return STATUS_FAILED;
+      }
       trans_info->sSendlength = temp_len + (recvlen - 2);
       memcpy(trans_info->sSendData, trans_info->sTemp_recvbuf,
              trans_info->sSendlength);
       temp_len = 0;
     } else {
+      if (recvlen > (LSC_TRANSCIEVE_MAX_DATA + 2U)) {
+        ALOGE("%s: recvlen %u exceeds sSendData buffer", fn, (recvlen - 2));
+        return STATUS_FAILED;
+      }
       memcpy(trans_info->sSendData, RecvData, (recvlen - 2));
       trans_info->sSendlength = recvlen - 2;
     }
@@ -1442,7 +1522,7 @@ tLSC_STATUS Process_EseResponse(Lsc_TranscieveInfo_t* pTranscv_Info,
     pTranscv_Info->sSendData[xx++] = LAST_BLOCK;
     pTranscv_Info->sSendData[xx++] = 0x01;
     pTranscv_Info->sSendData[xx++] = recv_len;
-    if (xx + recv_len > sizeof(pTranscv_Info->sSendData)) {
+    if (xx + recv_len > sizeof(pTranscv_Info->sRecvData)) {
       ALOGE("%s: Receive length exceeds limits", fn);
       return STATUS_FAILED;
     }
@@ -1469,24 +1549,27 @@ tLSC_STATUS Process_SelectRsp(uint8_t* Recv_data, uint32_t Recv_len) {
   uint32_t i = 0;
   ALOGE("%s: enter", fn);
 
-  if (Recv_len < 2) return status;
+  if (i >= Recv_len) return status;
 
   if (Recv_data[i] == TAG_SELECT_ID) {
     ALOGD("TAG: TAG_SELECT_ID");
     uint32_t len = 0;
     i = i + 1;
+    if (i >= Recv_len) return status;
     len = Recv_data[i];
     ALOGD("TAG_SELECT_ID len = %d", len);
     i = i + 1;
-    if (Recv_len < len + 2) return status;
+    if (i >= Recv_len) return status;
     if (Recv_data[i] == TAG_LSC_ID) {
       ALOGD("TAG: TAG_LSC_ID");
       i = i + 1;
+      if (i >= Recv_len) return status;
       len = Recv_data[i];
       i = i + 1 + len;  // points to next tag name A5
-      if (i + 1 >= Recv_len) return status;
+      if (i >= Recv_len) return status;
       // points to TAG 9F08 for LS application version
-      if ((Recv_data[i] == TAG_LS_VER1) && (Recv_data[i + 1] == TAG_LS_VER2)) {
+      if ((Recv_data[i] == TAG_LS_VER1) && (i + 1 < Recv_len) &&
+          (Recv_data[i + 1] == TAG_LS_VER2)) {
         uint8_t lsaVersionLen = 0;
         ALOGD("TAG: TAG_LS_APPLICATION_VER");
 
@@ -1518,10 +1601,13 @@ tLSC_STATUS Process_SelectRsp(uint8_t* Recv_data, uint32_t Recv_len) {
             ALOGD("tag42Arr %s", ARR_AS_STRING(tag42Arr).c_str());
             if (i >= Recv_len) return status;
             if (Recv_data[i] == TAG_LSRE_SIGNID) {
-              if (i + 1 >= Recv_len) return status;
-              const uint8_t tag45Len = Recv_data[i + 1];
-              if (tag45Len + 1 > sizeof(tag45Arr) || i + 1 + tag45Len + 1 > Recv_len) return status;
-              memcpy(tag45Arr, &Recv_data[i + 1], tag45Len + 1);
+              i = i + 1;
+              if (i >= Recv_len) return status;
+              const uint8_t tag45Len = Recv_data[i];
+              if (tag45Len + 1 > sizeof(tag45Arr) ||
+                  i + tag45Len + 1 > Recv_len)
+                return status;
+              memcpy(tag45Arr, &Recv_data[i], tag45Len + 1);
               status = STATUS_OKAY;
             } else {
               ALOGE(
@@ -1568,17 +1654,17 @@ tLSC_STATUS Process_SelectRsp(uint8_t* Recv_data, uint32_t Recv_len) {
 ** Returns:         Number of Length bytes
 **
 *******************************************************************************/
-uint8_t Numof_lengthbytes(uint8_t* read_buf, int32_t* pLen) {
+uint8_t Numof_lengthbytes(uint8_t* read_buf, uint32_t* pLen) {
   static const char fn[] = "Numof_lengthbytes";
-  uint8_t len_byte = 0, i = 0;
-  int32_t wLen = 0;
+  uint8_t len_byte = 0;
+  uint32_t wLen = 0;
   ALOGE("%s:enter", fn);
 
-  if (read_buf[i] == 0x00) {
+  if (read_buf[0] == 0x00) {
     ALOGE("Invalid length zero");
     len_byte = 0x00;
-  } else if ((read_buf[i] & 0x80) == 0x80) {
-    len_byte = read_buf[i] & 0x0F;
+  } else if ((read_buf[0] & 0x80) == 0x80) {
+    len_byte = read_buf[0] & 0x0F;
     len_byte = len_byte + 1;  // 1 byte added for byte 0x81
   } else {
     len_byte = 0x01;
@@ -1727,7 +1813,9 @@ tLSC_STATUS Write_Response_To_OutFile(Lsc_ImageInfo_t* image_info,
     /*Do nothing*/
   }
   std::vector<uint8_t> sems_response;
-  sems_response.reserve(tagLen + recvlen);
+  if (recvlen > 0) {
+    sems_response.reserve(tagLen + (uint32_t)recvlen);
+  }
   sems_response.insert(sems_response.end(), tagBuffer, tagBuffer + tagLen);
   sems_response.insert(sems_response.end(), RecvData, RecvData + recvlen);
   ALOGD("response: %s", toString(sems_response).c_str());
@@ -1775,15 +1863,17 @@ tLSC_STATUS Write_Response_To_OutFile(Lsc_ImageInfo_t* image_info,
 *******************************************************************************/
 tLSC_STATUS Check_Certificate_Tag(uint8_t* read_buf, uint16_t* offset1) {
   tLSC_STATUS status = STATUS_FAILED;
-  int32_t wLen /*, recvBufferActualSize=0*/;
+  uint32_t wLen /*, recvBufferActualSize=0*/;
   uint16_t offset = *offset1;
 
-  if (((read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_CERTIFICATE)) {
+  if (LS_BUF_INDEX_VALID(offset + 1) &&
+      ((read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_CERTIFICATE)) {
     uint16_t len_byte = 0;
     ALOGD("TAGID: TAG_CERTIFICATE");
     offset = offset + 2;
+    if (!LS_BUF_INDEX_VALID(offset)) return status;
     len_byte = Numof_lengthbytes(&read_buf[offset], &wLen);
-    offset = offset + len_byte;
+    offset = STATIC_CAST_16(offset + (uint32_t)len_byte);
     *offset1 = offset;
     if (wLen <= MAX_CERT_LEN) status = STATUS_OKAY;
   }
@@ -1805,12 +1895,14 @@ tLSC_STATUS Check_SerialNo_Tag(uint8_t* read_buf, uint16_t* offset1) {
   uint16_t offset = *offset1;
   static const char fn[] = "Check_SerialNo_Tag";
 
-  if (read_buf[offset] == TAG_SERIAL_NO) {
+  if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == TAG_SERIAL_NO) {
     ALOGD("TAGID: TAG_SERIAL_NO");
     const uint8_t serNoLen = read_buf[offset + 1];
-    offset = offset + serNoLen + 2;
+    offset = STATIC_CAST_16(offset + serNoLen + 2U);
     *offset1 = offset;
-    ALOGD("%s: TAG_LSROOT_ENTITY is %x", fn, read_buf[offset]);
+    if (LS_BUF_INDEX_VALID(offset)) {
+      ALOGD("%s: TAG_LSROOT_ENTITY is %x", fn, read_buf[offset]);
+    }
     status = STATUS_OKAY;
   }
   return status;
@@ -1828,17 +1920,18 @@ tLSC_STATUS Check_SerialNo_Tag(uint8_t* read_buf, uint16_t* offset1) {
 *******************************************************************************/
 tLSC_STATUS Check_LSRootID_Tag(uint8_t* read_buf, uint16_t* offset1) {
   uint16_t offset = *offset1;
-  if (read_buf[offset] == TAG_LSRE_ID) {
+  if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == TAG_LSRE_ID) {
     ALOGD("TAGID: TAG_LSROOT_ENTITY");
     if (tag42Arr[0] == read_buf[offset + 1]) {
       const uint8_t tag42Len = read_buf[offset + 1];
-      offset = offset + 2;
-      if (!memcmp(&read_buf[offset], &tag42Arr[1], tag42Arr[0])) {
+      offset = STATIC_CAST_16(offset + 2U);
+      if (LS_BUF_INDEX_VALID(offset + tag42Arr[0]) &&
+          !memcmp(&read_buf[offset], &tag42Arr[1], tag42Arr[0])) {
         ALOGD(
             "LSC_Check_KeyIdentifier : TAG 42 verified,"
             "Loader service root entity,"
             "ID is matched");
-        offset = offset + tag42Len;
+        offset = STATIC_CAST_16(offset + tag42Len);
         *offset1 = offset;
         return STATUS_OKAY;
       } else {
@@ -1862,16 +1955,17 @@ tLSC_STATUS Check_CertHoldID_Tag(uint8_t* read_buf, uint16_t* offset1) {
   tLSC_STATUS status = STATUS_FAILED;
   uint16_t offset = *offset1;
 
-  if ((read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_CERTFHOLD_ID) {
+  if (LS_BUF_INDEX_VALID(offset + 2) &&
+      (read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_CERTFHOLD_ID) {
     uint8_t certfHoldIDLen = 0;
     ALOGD("TAGID: TAG_CERTFHOLD_ID");
     certfHoldIDLen = read_buf[offset + 2];
-    offset = offset + certfHoldIDLen + 3;
-    if (read_buf[offset] == TAG_KEY_USAGE) {
+    offset = STATIC_CAST_16(offset + certfHoldIDLen + 3U);
+    if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == TAG_KEY_USAGE) {
       uint8_t keyusgLen = 0;
       ALOGD("TAGID: TAG_KEY_USAGE");
       keyusgLen = read_buf[offset + 1];
-      offset = offset + keyusgLen + 2;
+      offset = STATIC_CAST_16(offset + keyusgLen + 2U);
       *offset1 = offset;
       status = STATUS_OKAY;
     }
@@ -1892,24 +1986,29 @@ tLSC_STATUS Check_Date_Tag(uint8_t* read_buf, uint16_t* offset1) {
   tLSC_STATUS status = STATUS_OKAY;
   uint16_t offset = *offset1;
 
-  if ((read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_EFF_DATE) {
+  if (LS_BUF_INDEX_VALID(offset + 2) &&
+      (read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_EFF_DATE) {
     const uint8_t effDateLen = read_buf[offset + 2];
-    offset = offset + 3 + effDateLen;
+    offset = STATIC_CAST_16(offset + 3U + effDateLen);
     ALOGD("TAGID: TAG_EFF_DATE");
-    if ((read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_EXP_DATE) {
+    if (LS_BUF_INDEX_VALID(offset + 2) &&
+        (read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_EXP_DATE) {
       const uint8_t effExpLen = read_buf[offset + 2];
-      offset = offset + 3 + effExpLen;
+      offset = STATIC_CAST_16(offset + 3U + effExpLen);
       ALOGD("TAGID: TAG_EXP_DATE");
       status = STATUS_OKAY;
-    } else if (read_buf[offset] == TAG_LSRE_SIGNID) {
+    } else if (LS_BUF_INDEX_VALID(offset) &&
+               read_buf[offset] == TAG_LSRE_SIGNID) {
       status = STATUS_OKAY;
     }
-  } else if ((read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_EXP_DATE) {
+  } else if (LS_BUF_INDEX_VALID(offset + 2) &&
+             (read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_EXP_DATE) {
     const uint8_t effExpLen = read_buf[offset + 2];
-    offset = offset + 3 + effExpLen;
+    offset = STATIC_CAST_16(offset + 3U + effExpLen);
     ALOGD("TAGID: TAG_EXP_DATE");
     status = STATUS_OKAY;
-  } else if (read_buf[offset] == TAG_LSRE_SIGNID) {
+  } else if (LS_BUF_INDEX_VALID(offset) &&
+             read_buf[offset] == TAG_LSRE_SIGNID) {
     status = STATUS_OKAY;
   } else {
     /*STATUS_FAILED*/
@@ -1931,10 +2030,10 @@ tLSC_STATUS Check_Date_Tag(uint8_t* read_buf, uint16_t* offset1) {
 tLSC_STATUS Check_45_Tag(uint8_t* read_buf, uint16_t* offset1,
                          uint8_t* tag45Len) {
   uint16_t offset = *offset1;
-  if (read_buf[offset] == TAG_LSRE_SIGNID) {
+  if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == TAG_LSRE_SIGNID) {
     *tag45Len = read_buf[offset + 1];
-    offset = offset + 2;
-    if (tag45Arr[0] == *tag45Len) {
+    offset = STATIC_CAST_16(offset + 2U);
+    if (tag45Arr[0] == *tag45Len && LS_BUF_INDEX_VALID(tag45Arr[0] + offset)) {
       if (!memcmp(&read_buf[offset], &tag45Arr[1], tag45Arr[0])) {
         ALOGD("LSC_Check_KeyIdentifier : TAG 45 verified");
         *offset1 = offset;
@@ -1963,7 +2062,7 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
                                      uint8_t* tag45Len) {
   tLSC_STATUS status = STATUS_FAILED;
   uint16_t offset = *offset1;
-  int32_t wCertfLen = (read_buf[2] << 8 | read_buf[3]);
+  uint32_t wCertfLen = ((uint32_t)read_buf[2] << 8 | read_buf[3]);
   static const char fn[] = "Certificate_Verification";
   const uint8_t tag_len_byte = Numof_lengthbytes(&read_buf[2], &wCertfLen);
 
@@ -1974,29 +2073,33 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
   /*If the certificate is less than 255 bytes*/
   if (wCertfLen <= 251) {
     ALOGD("Certificate is greater than 255");
-    offset = offset + *tag45Len;
+    offset = STATIC_CAST_16((uint32_t)offset + *tag45Len);
+    if (!LS_BUF_INDEX_VALID(offset)) {
+      ALOGD("offset is greater than the 1024");
+      return status;
+    }
     ALOGD("%s: Before TAG_CCM_PERMISSION = %x", fn, read_buf[offset]);
-    if (read_buf[offset] == TAG_CCM_PERMISSION) {
-      int32_t tag53Len = 0;
+    if (LS_BUF_INDEX_VALID(offset + 1) &&
+        read_buf[offset] == TAG_CCM_PERMISSION) {
+      uint32_t tag53Len = 0;
       uint8_t len_byte = 0;
-      offset = offset + 1;
-      len_byte = Numof_lengthbytes(&read_buf[offset], &tag53Len);
-      offset = offset + tag53Len + len_byte;
+      len_byte = Numof_lengthbytes(&read_buf[offset + 1], &tag53Len);
+      offset = STATIC_CAST_16((uint64_t)offset + tag53Len + len_byte);
       ALOGD("%s: Verified TAG TAG_CCM_PERMISSION = 0x53", fn);
-      if (read_buf[offset] == 0x73) {
+      if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == 0x73) {
         const uint16_t tag73Len = read_buf[offset + 1];
         ALOGD("TAG73 with len %u ignored", tag73Len);
-        offset = offset + tag73Len + 2;
+        offset = STATIC_CAST_16(offset + tag73Len + 2U);
       }
-      if (static_cast<uint16_t>(read_buf[offset] << 8 | read_buf[offset + 1]) ==
-          TAG_SIG_RNS_COMP) {
+      if (LS_BUF_INDEX_VALID(offset + 2) &&
+          (read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_SIG_RNS_COMP) {
         const uint8_t u7f49Len = read_buf[offset + 2];
-        offset = offset + 3 + u7f49Len;
+        offset = STATIC_CAST_16(offset + 3U + u7f49Len);
         if (u7f49Len != 64) {
           return STATUS_FAILED;
         }
-        if (static_cast<uint16_t>(read_buf[offset] << 8 |
-                                  read_buf[offset + 1]) == 0x7f49) {
+        if (LS_BUF_INDEX_VALID(offset + 4) &&
+            (read_buf[offset] << 8 | read_buf[offset + 1]) == 0x7f49) {
           if (read_buf[offset + 3] != 0x86 || (read_buf[offset + 4] != 65)) {
             return STATUS_FAILED;
           }
@@ -2009,10 +2112,14 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
     } else {
       return STATUS_FAILED;
     }
-    pTranscv_Info->sSendData[4] = wCertfLen + 2 + tag_len_byte;
-    pTranscv_Info->sSendlength = wCertfLen + 7 + tag_len_byte;
-    memcpy(&(pTranscv_Info->sSendData[5]), &read_buf[0],
-           wCertfLen + 2 + tag_len_byte);
+    uint32_t copyLen = wCertfLen + 2U + tag_len_byte;
+    if (copyLen > (LSC_TRANSCIEVE_MAX_DATA - 5U)) {
+      ALOGE("%s: copyLen %u exceeds sSendData buffer", fn, copyLen);
+      return STATUS_FAILED;
+    }
+    pTranscv_Info->sSendData[4] = STATIC_CAST_8(copyLen);
+    pTranscv_Info->sSendlength = copyLen + 5U;
+    memcpy(&(pTranscv_Info->sSendData[5]), &read_buf[0], copyLen);
 
     ALOGD("%s: start transceive for length %d", fn, pTranscv_Info->sSendlength);
     status = LSC_SendtoLsc(Os_info, status, pTranscv_Info, LS_Cert);
@@ -2026,31 +2133,38 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
   /*If the certificate is more than 255 bytes*/
   else {
     ALOGD("Certificate is greater than 255");
-    offset = offset + *tag45Len;
+    offset = STATIC_CAST_16((uint32_t)offset + *tag45Len);
+    if (!LS_BUF_INDEX_VALID(offset)) {
+      ALOGD("offset is greater than allocated lenth of read_buf");
+      return STATUS_FAILED;
+    }
     ALOGD("%s: Before TAG_CCM_PERMISSION = %x", fn, read_buf[offset]);
     if (read_buf[offset] == TAG_CCM_PERMISSION) {
-      int32_t tag53Len = 0;
+      uint32_t tag53Len = 0;
       uint8_t len_byte = 0;
-      offset = offset + 1;
+      offset = STATIC_CAST_16((uint32_t)offset + 1U);
+      if (!LS_BUF_INDEX_VALID(offset)) {
+        return STATUS_FAILED;
+      }
       len_byte = Numof_lengthbytes(&read_buf[offset], &tag53Len);
-      offset = offset + tag53Len + len_byte;
+      offset = STATIC_CAST_16((uint64_t)offset + tag53Len + len_byte);
       ALOGD("%s: Verified TAG TAG_CCM_PERMISSION = 0x53", fn);
-      if (read_buf[offset] == 0x73) {
+      if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == 0x73) {
         const uint16_t tag73Len = read_buf[offset + 1];
         ALOGD("TAG73 with len %u ignored", tag73Len);
-        offset = offset + tag73Len + 2;
+        offset = STATIC_CAST_16(offset + tag73Len + 2U);
       }
-      if (static_cast<uint16_t>(read_buf[offset] << 8 | read_buf[offset + 1]) ==
-          TAG_SIG_RNS_COMP) {
+      if (LS_BUF_INDEX_VALID(offset + 2) &&
+          (read_buf[offset] << 8 | read_buf[offset + 1]) == TAG_SIG_RNS_COMP) {
         const uint8_t tag7f49Off = offset;
         const uint8_t u7f49Len = read_buf[offset + 2];
         uint8_t tag5f37Len = 0;
-        offset = offset + 3 + u7f49Len;
+        offset = STATIC_CAST_16(offset + 3U + u7f49Len);
         if (u7f49Len != 64) {
           return STATUS_FAILED;
         }
-        if (static_cast<uint16_t>(read_buf[offset] << 8 |
-                                  read_buf[offset + 1]) == 0x7f49) {
+        if (LS_BUF_INDEX_VALID(offset + 4) &&
+            (read_buf[offset] << 8 | read_buf[offset + 1]) == 0x7f49) {
           tag5f37Len = read_buf[offset + 2];
           if (read_buf[offset + 3] != 0x86 || (read_buf[offset + 4] != 65)) {
             return STATUS_FAILED;
@@ -2060,7 +2174,7 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
         }
         pTranscv_Info->sSendData[4] = tag7f49Off;
         memcpy(&(pTranscv_Info->sSendData[5]), &read_buf[0], tag7f49Off);
-        pTranscv_Info->sSendlength = tag7f49Off + 5;
+        pTranscv_Info->sSendlength = tag7f49Off + 5U;
         ALOGD("%s: start transceive for length %d", fn,
               pTranscv_Info->sSendlength);
 
@@ -2072,10 +2186,10 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
         }
 
         pTranscv_Info->sSendData[2] = 0x00;
-        pTranscv_Info->sSendData[4] = u7f49Len + tag5f37Len + 6;
-        memcpy(&(pTranscv_Info->sSendData[5]), &read_buf[tag7f49Off],
-               u7f49Len + tag5f37Len + 6);
-        pTranscv_Info->sSendlength = u7f49Len + tag5f37Len + 11;
+        uint32_t copyLen = u7f49Len + tag5f37Len + 6U;
+        pTranscv_Info->sSendData[4] = STATIC_CAST_8(copyLen);
+        memcpy(&(pTranscv_Info->sSendData[5]), &read_buf[tag7f49Off], copyLen);
+        pTranscv_Info->sSendlength = copyLen + 5U;
         ALOGD("%s: start transceive for length %d", fn,
               pTranscv_Info->sSendlength);
 
@@ -2215,11 +2329,11 @@ static tLSC_STATUS LSC_Transceive(phNxpLs_data* pCmd, phNxpLs_data* pRsp) {
   int32_t recvBufferActualSize = 0;
   IChannel_t* mchannel = gpLsc_Dwnld_Context->mchannel;
   Lsc_TranscieveInfo_t* pTranscv_Info = &gpLsc_Dwnld_Context->Transcv_Info;
-
+  pTranscv_Info->sSendlength = pCmd->len;
   pTranscv_Info->timeout = gTransceiveTimeout;
-  pTranscv_Info->sSendlength = static_cast<int32_t>(pCmd->len);
   pTranscv_Info->sRecvlength = 1024;  //(int32_t)sizeof(int32_t);
-  if (pCmd->p_data != NULL) {
+  if (pCmd->p_data != NULL &&
+      pTranscv_Info->sSendlength <= LSC_TRANSCIEVE_MAX_DATA) {
     memcpy(pTranscv_Info->sSendData, pCmd->p_data, pTranscv_Info->sSendlength);
   } else {
     ALOGE("%s: cmd apdu buffer is null", __func__);
@@ -2230,8 +2344,8 @@ static tLSC_STATUS LSC_Transceive(phNxpLs_data* pCmd, phNxpLs_data* pRsp) {
                            static_cast<int32_t>(pTranscv_Info->sSendlength),
                            pTranscv_Info->sRecvData, pTranscv_Info->sRecvlength,
                            recvBufferActualSize, pTranscv_Info->timeout);
-  if (stat == true) {
-    pRsp->len = recvBufferActualSize;
+  if (stat == true && recvBufferActualSize > 0) {
+    pRsp->len = static_cast<uint32_t>(recvBufferActualSize);
     // memcpy(pRsp->p_data, pTranscv_Info->sRecvData, recvBufferActualSize);
     pRsp->p_data = pTranscv_Info->sRecvData;
     status = STATUS_OKAY;
