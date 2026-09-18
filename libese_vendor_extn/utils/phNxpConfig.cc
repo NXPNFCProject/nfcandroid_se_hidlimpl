@@ -311,7 +311,7 @@ bool CNfcConfig::readConfig(const char* name, bool bResetContent) {
   state = BEGIN_LINE;
 
   config_crc32_ = sparse_crc32(0, static_cast<const void*>(p_config),
-                               static_cast<int>(config_size));
+                               config_size);
   mValidFile = true;
   if (size() > 0) {
     if (bResetContent) {
@@ -619,7 +619,7 @@ bool CNfcConfig::getValue(const char* name, unsigned short& rValue) const {
 **
 *******************************************************************************/
 const CNfcParam* CNfcConfig::find(const char* p_name) const {
-  if (size() == 0) return NULL;
+  if (size() == 0 || p_name == NULL) return NULL;
 
   for (const_iterator it = begin(), itEnd = end(); it != itEnd; ++it) {
     if (**it < p_name) {
@@ -1054,7 +1054,7 @@ extern "C" int GetNxpStrValue(const char* name, char* pValue,
 **
 *******************************************************************************/
 extern "C" int GetNxpByteArrayValue(const char* name, char* pValue,
-                                    long bufflen, long* len) {
+                                    unsigned long bufflen, long* len) {
   const CNfcConfig& rConfig = CNfcConfig::GetInstance();
 
   return rConfig.getValue(name, pValue, bufflen, len);

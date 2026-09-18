@@ -36,7 +36,7 @@ typedef struct se_extns_entry {
   unsigned long int sLsUpdateIntferface;
 } se_extns_entry;
 
-typedef enum {
+typedef enum : uint8_t {
   ESE_INTF_INVALID = 0,
   ESE_INTF_NFC = 1,
   ESE_INTF_SPI = 2
@@ -48,7 +48,7 @@ typedef enum {
   SESTATUS_FILE_NOT_FOUND = (0x0005)
 } SESTATUS;
 
-typedef enum {
+typedef enum : uint8_t {
   ESE_UPDATE_COMPLETED = 0,
   ESE_UPDATE_STARTED,
   ESE_JCOP_UPDATE_REQUIRED,

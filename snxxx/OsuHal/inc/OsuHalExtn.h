@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2020-2023 NXP
+ *  Copyright 2020-2023, 2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -38,6 +38,9 @@
 #define ISO7816_EXTENDED_APDU_HEADER 7
 #define ISO7816_CLA_CHN_MASK 0x03
 #define IS_OSU_MODE(...) (OsuHalExtn::getInstance().isOsuMode(__VA_ARGS__))
+#define STATIC_CAST_8(x) static_cast<uint8_t>(x & 0xFFU)
+#define STATIC_CAST_16(x) static_cast<uint16_t>(x & 0xFFFFU)
+#define STATIC_CAST_32(x) static_cast<uint32_t>(x & 0xFFFFFFFFU)
 
 class OsuHalExtn {
  public:

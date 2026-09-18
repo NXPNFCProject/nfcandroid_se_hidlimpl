@@ -31,6 +31,10 @@
 #include <unistd.h>
 
 #define TERMINAL_LEN 5
+#define STATIC_CAST_8(x) static_cast<uint8_t>(x & 0xFFU)
+#define STATIC_CAST_16(x) static_cast<uint16_t>(x & 0xFFFFU)
+#define STATIC_CAST_32(x) static_cast<uint32_t>(x & 0xFFFFFFFFU)
+
 bool nfc_debug_enabled;
 void* performJCOS_Download_thread(void* data);
 static IChannel_t Ch;
@@ -142,6 +146,11 @@ uint8_t checkeSEClientRequired(ESE_CLIENT_INTF intf) {
 bool scriptUpdateRequired(ESE_CLIENT_INTF intf) {
   bool mScriptUpdateRequired = false;
   uint8_t status[2] = {SEMS_STATUS_FAILED_SW1, SEMS_STATUS_FAILED_SW2};
+
+  if (intf == ESE_INTF_INVALID) {
+    LOG(ERROR) << "jcopOsUpdateRequired : invalid interface";
+    return true;
+  }
   FILE* fLS_STATUS = fopen(isFirstTimeLsUpdate[intf - 1], "r");
 
   if (fLS_STATUS == NULL) {
@@ -158,8 +167,8 @@ bool scriptUpdateRequired(ESE_CLIENT_INTF intf) {
         status[0] = SEMS_STATUS_FAILED_SW1;
         status[1] = SEMS_STATUS_FAILED_SW2;
       } else {
-        status[0] = static_cast<uint8_t>(val1);
-        status[1] = static_cast<uint8_t>(val2);
+        status[0] = STATIC_CAST_8(val1);
+        status[1] = STATIC_CAST_8(val2);
       }
     }
     if (status[0] == SEMS_STATUS_SUCCESS_SW1 &&
@@ -188,6 +197,10 @@ bool scriptUpdateRequired(ESE_CLIENT_INTF intf) {
 bool jcopOsUpdateRequired(ESE_CLIENT_INTF intf) {
   bool isUpdateRequired = false;
   uint32_t status = 0;
+  if (intf == ESE_INTF_INVALID) {
+    LOG(ERROR) << "jcopOsUpdateRequired : invalid interface";
+    return true;
+  }
   FILE* fp = fopen(isSystemImgInfo[intf - 1], "r");
 
   if (fp == NULL) {
@@ -201,7 +214,7 @@ bool jcopOsUpdateRequired(ESE_CLIENT_INTF intf) {
       if (endptr == buf || *endptr != '\n') {
         LOG(ERROR) << "Failed to convert to decimal number";
       } else {
-        status = static_cast<uint32_t>(temp);
+        status = STATIC_CAST_32(temp);
       }
     } else {
       LOG(ERROR) << "jcopOsUpdateRequired : Failed to read from file. errno: "
@@ -224,8 +237,12 @@ bool jcopOsUpdateRequired(ESE_CLIENT_INTF intf) {
 
 uint8_t getJcopUpdateRequired() { return seExtn.isJcopUpdateRequired; }
 uint8_t getLsUpdateRequired() { return seExtn.isLSUpdateRequired; }
-uint8_t getJcopUpdateIntf() { return seExtn.sJcopUpdateIntferface; }
-uint8_t getLsUpdateIntf() { return seExtn.sLsUpdateIntferface; }
+uint8_t getJcopUpdateIntf() {
+  return STATIC_CAST_8(seExtn.sJcopUpdateIntferface);
+}
+uint8_t getLsUpdateIntf() {
+  return STATIC_CAST_8(seExtn.sLsUpdateIntferface);
+}
 
 void setJcopUpdateRequired(uint8_t state) {
   seExtn.isJcopUpdateRequired = state;

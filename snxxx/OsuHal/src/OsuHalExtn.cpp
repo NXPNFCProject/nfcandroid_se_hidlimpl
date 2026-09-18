@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2020-2023 NXP
+ *  Copyright 2020-2023, 2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -18,7 +18,6 @@
 #include "OsuHalExtn.h"
 
 #include <ese_config.h>
-
 #define LOG_TAG "OsuHalExtn"
 #include <log/log.h>
 
@@ -71,11 +70,12 @@ OsuHalExtn::OsuApduMode OsuHalExtn::isOsuMode(const std::vector<uint8_t>& evt,
            */
           osuSubState = checkTransmit(pCmdData->p_data, &pCmdData->len, evt);
         } else {
-          pCmdData->len = evt.size();
+          pCmdData->len = STATIC_CAST_32(evt.size());
           osuSubState = NON_OSU_MODE;
         }
       } else {
-        if (pCmdData != NULL) pCmdData->len = evt.size();
+        if (pCmdData != NULL)
+          pCmdData->len = STATIC_CAST_32(evt.size());
         osuSubState = NON_OSU_MODE;
       }
       break;
@@ -228,7 +228,8 @@ OsuHalExtn::OsuApduMode OsuHalExtn::checkTransmit(
     ALOGD("checkTransmit in OSU_PROP_MODE");
     if (*(input + ISO7816_LC_OFFSET) != 0) {
       if (length > ISO7816_SHORT_APDU_HEADER) {
-        *outLength = length - ISO7816_SHORT_APDU_HEADER;
+        *outLength = STATIC_CAST_32(
+            (length - ISO7816_SHORT_APDU_HEADER));
         std::copy(data.begin() + ISO7816_SHORT_APDU_HEADER, data.end(), input);
       } else {
         *outLength = 0;
@@ -236,7 +237,8 @@ OsuHalExtn::OsuApduMode OsuHalExtn::checkTransmit(
       }
     } else {
       if (length > ISO7816_EXTENDED_APDU_HEADER) {
-        *outLength = length - ISO7816_EXTENDED_APDU_HEADER;
+        *outLength = STATIC_CAST_32(
+            (length - ISO7816_EXTENDED_APDU_HEADER));
         std::copy(data.begin() + ISO7816_EXTENDED_APDU_HEADER, data.end(),
                   input);
       } else {

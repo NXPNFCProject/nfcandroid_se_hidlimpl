@@ -273,9 +273,9 @@ ScopedAStatus SecureElement::transmit(const std::vector<uint8_t>& data,
 
   phNxpEse_memset(&gsTxRxBuffer.cmdData, 0x00, sizeof(phNxpEse_data));
   phNxpEse_memset(&gsTxRxBuffer.rspData, 0x00, sizeof(phNxpEse_data));
-  gsTxRxBuffer.cmdData.len = (uint32_t)data.size();
+  gsTxRxBuffer.cmdData.len = STATIC_CAST_32(data.size());
   gsTxRxBuffer.cmdData.p_data =
-      (uint8_t*)phNxpEse_memalloc(data.size() * sizeof(uint8_t));
+      (uint8_t*)phNxpEse_memalloc(gsTxRxBuffer.cmdData.len * sizeof(uint8_t));
   if (NULL == gsTxRxBuffer.cmdData.p_data) {
     LOG(ERROR) << "transmit failed to allocate the Memory!!!";
     /*Return empty vec*/
@@ -341,9 +341,7 @@ ScopedAStatus SecureElement::openLogicalChannel(
   AutoMutex guard(seHalLock);
   std::vector<uint8_t> manageChannelCommand = {0x00, 0x70, 0x00, 0x00, 0x01};
 
-  LogicalChannelResponse resApduBuff;
-  resApduBuff.channelNumber = -1;
-  memset(&resApduBuff, 0x00, sizeof(resApduBuff));
+  LogicalChannelResponse resApduBuff{};
   if (aid.size() > MAX_AID_LENGTH) {
     LOG(ERROR) << "%s: AID out of range!!!" << __func__;
     *_aidl_return = resApduBuff;
@@ -354,11 +352,25 @@ ScopedAStatus SecureElement::openLogicalChannel(
    * Basic channel & reserved channel if any is removed
    * from count
    */
-  uint8_t maxLogicalChannelSupported =
-      mMaxChannelCount - getReserveChannelCnt(aid) - 1;
+  uint8_t channelCnt = getReserveChannelCnt(aid);
+  uint8_t maxLogicalChannelSupported = mMaxChannelCount;
+  if (maxLogicalChannelSupported > (channelCnt + 1U)) {
+    maxLogicalChannelSupported = STATIC_CAST_8(
+               ((uint32_t)mMaxChannelCount - channelCnt - 1U));
+  } else {
+    ALOGE("%s: Reserved+basic channels consume full capacity; "
+          "maxLogicalChannelSupported=%d, channelCnt=%d",
+          __func__, maxLogicalChannelSupported, channelCnt);
+  }
 
   uint8_t openedLogicalChannelCount = mOpenedchannelCount;
-  if (mOpenedChannels[0]) openedLogicalChannelCount--;
+  if (mOpenedChannels[0] && openedLogicalChannelCount > 0) {
+    openedLogicalChannelCount--;
+  } else {
+    ALOGE("%s: No basic channel adjustment. mOpenedChannels[0]=%d, "
+          "openedLogicalChannelCount=%d",
+          __func__, (mOpenedChannels[0]) ? 1 : 0, openedLogicalChannelCount);
+  }
 
   if (openedLogicalChannelCount >= maxLogicalChannelSupported) {
     ALOGE("%s: Reached Max supported(%d) Logical Channel", __func__,
@@ -399,8 +411,8 @@ ScopedAStatus SecureElement::openLogicalChannel(
 
   phNxpEse_memset(&rspApdu, 0x00, sizeof(phNxpEse_data));
 
-  cmdApdu.len = (uint32_t)manageChannelCommand.size();
-  cmdApdu.p_data = (uint8_t*)phNxpEse_memalloc(manageChannelCommand.size() *
+  cmdApdu.len = STATIC_CAST_32(manageChannelCommand.size());
+  cmdApdu.p_data = (uint8_t*)phNxpEse_memalloc(cmdApdu.len *
                                                sizeof(uint8_t));
   if (NULL != cmdApdu.p_data) {
     memcpy(cmdApdu.p_data, manageChannelCommand.data(), cmdApdu.len);
@@ -422,11 +434,16 @@ ScopedAStatus SecureElement::openLogicalChannel(
     sestatus = ISecureElement::CHANNEL_NOT_AVAILABLE;
   } else if (rspApdu.p_data[rspApdu.len - 2] == 0x90 &&
              rspApdu.p_data[rspApdu.len - 1] == 0x00) {
-    if (rspApdu.p_data[0] < mMaxChannelCount && rspApdu.p_data[0] > 0) {
+    if (rspApdu.p_data[0] < mMaxChannelCount) {
       resApduBuff.channelNumber = rspApdu.p_data[0];
       mOpenedchannelCount++;
-      mOpenedChannels[resApduBuff.channelNumber] = true;
-      sestatus = SESTATUS_SUCCESS;
+      if (resApduBuff.channelNumber > 0) {
+        mOpenedChannels.at(resApduBuff.channelNumber) = true;
+        sestatus = SESTATUS_SUCCESS;
+      } else {
+        resApduBuff.channelNumber = -1;
+        sestatus = ISecureElement::CHANNEL_NOT_AVAILABLE;
+      }
     } else {
       resApduBuff.channelNumber = -1;
       sestatus = ISecureElement::CHANNEL_NOT_AVAILABLE;
@@ -481,10 +498,10 @@ ScopedAStatus SecureElement::openLogicalChannel(
   }
   cpdu.ins = 0xA4; /* Instruction code */
   cpdu.p1 = 0x04;  /* Instruction parameter 1 */
-  cpdu.p2 = p2;    /* Instruction parameter 2 */
-  cpdu.lc = (uint16_t)aid.size();
+  cpdu.p2 = (p2 > 0) ? p2 : 0;    /* Instruction parameter 2 */
+  cpdu.lc = STATIC_CAST_16(aid.size());
   cpdu.le_type = 0x01;
-  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
+  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(cpdu.lc * sizeof(uint8_t));
   if (NULL != cpdu.pdata) {
     memcpy(cpdu.pdata, aid.data(), cpdu.lc);
   } else {
@@ -662,10 +679,10 @@ ScopedAStatus SecureElement::openBasicChannel(
   cpdu.cla = 0x00; /* Class of instruction */
   cpdu.ins = 0xA4; /* Instruction code */
   cpdu.p1 = 0x04;  /* Instruction parameter 1 */
-  cpdu.p2 = p2;    /* Instruction parameter 2 */
-  cpdu.lc = (uint16_t)aid.size();
+  cpdu.p2 = (p2 > 0) ? p2 : 0;    /* Instruction parameter 2 */
+  cpdu.lc = STATIC_CAST_16(aid.size());
   cpdu.le_type = 0x01;
-  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
+  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(cpdu.lc * sizeof(uint8_t));
   if (NULL != cpdu.pdata) {
     memcpy(cpdu.pdata, aid.data(), cpdu.lc);
   } else {
@@ -747,7 +764,7 @@ ScopedAStatus SecureElement::openBasicChannel(
              : ndk::ScopedAStatus::fromServiceSpecificError(sestatus);
 }
 
-int SecureElement::internalCloseChannel(uint8_t channelNumber) {
+int SecureElement::internalCloseChannel(int8_t channelNumber) {
   ESESTATUS status = ESESTATUS_SUCCESS;
   int sestatus = ISecureElement::FAILED;
   phNxpEse_7816_cpdu_t cpdu;
@@ -759,7 +776,7 @@ int SecureElement::internalCloseChannel(uint8_t channelNumber) {
   if (channelNumber >= mMaxChannelCount) {
     ALOGE("invalid channel!!! %d", channelNumber);
   } else if (channelNumber > DEFAULT_BASIC_CHANNEL &&
-             mOpenedChannels[channelNumber]) {
+             mOpenedChannels.at(channelNumber)) {
     phNxpEse_memset(&cpdu, 0x00, sizeof(phNxpEse_7816_cpdu_t));
     phNxpEse_memset(&rpdu, 0x00, sizeof(phNxpEse_7816_rpdu_t));
     cpdu.cla = channelNumber; /* Class of instruction */
@@ -788,12 +805,12 @@ int SecureElement::internalCloseChannel(uint8_t channelNumber) {
       LOG(ERROR) << "phNxpEse_ResetEndPoint_Cntxt failed!!!";
     }
   } else if (channelNumber == DEFAULT_BASIC_CHANNEL &&
-             mOpenedChannels[channelNumber]) {
+             mOpenedChannels.at(channelNumber)) {
     sestatus = SESTATUS_SUCCESS;
   }
   if (channelNumber < mMaxChannelCount) {
-    if (mOpenedChannels[channelNumber]) {
-      mOpenedChannels[channelNumber] = false;
+    if (mOpenedChannels.at(channelNumber)) {
+      mOpenedChannels.at(channelNumber) = false;
       mOpenedchannelCount--;
     }
   }
@@ -819,8 +836,8 @@ ScopedAStatus SecureElement::closeChannel(int8_t channelNumber) {
     /*Decrement channel count opened to
      * keep in sync with service */
     if (channelNumber < mMaxChannelCount) {
-      if (mOpenedChannels[channelNumber]) {
-        mOpenedChannels[channelNumber] = false;
+      if (mOpenedChannels.at(channelNumber)) {
+        mOpenedChannels.at(channelNumber) = false;
         mOpenedchannelCount--;
       }
     }
@@ -891,7 +908,7 @@ int SecureElement::seHalDeInit() {
   }
   mIsEseInitialized = false;
   for (uint8_t xx = 0; xx < mMaxChannelCount; xx++) {
-    mOpenedChannels[xx] = false;
+    mOpenedChannels.at(xx) = false;
   }
   mOpenedchannelCount = 0;
 
@@ -953,13 +970,17 @@ static int getResponseInternal(uint8_t cla, phNxpEse_7816_rpdu_t& rpdu,
 
   cmdApdu.len = (uint32_t)sizeof(getResponse);
   cmdApdu.p_data = getResponse;
+  rspApdu.p_data = NULL;
 
   do {
     // update GET response 61 xx(Le)
     getResponse[4] = getRespLe;
 
+    if (rspApdu.p_data != NULL) {
+      phNxpEse_free(rspApdu.p_data);
+      rspApdu.p_data = NULL;
+    }
     phNxpEse_memset(&rspApdu, 0x00, sizeof(phNxpEse_data));
-
     status = phNxpEse_Transceive(&cmdApdu, &rspApdu);
     if (rspApdu.p_data == NULL) {
       /*p_data allocation failed or not populated*/
@@ -985,8 +1006,8 @@ static int getResponseInternal(uint8_t cla, phNxpEse_7816_rpdu_t& rpdu,
       }
       // copy response chunk received
       result.resize(responseLen + respLen);
-      memcpy(&result[responseLen], rspApdu.p_data, respLen);
-      responseLen += respLen;
+      memcpy(&result.at(responseLen), rspApdu.p_data, respLen);
+      responseLen = STATIC_CAST_16((uint64_t)responseLen + respLen);
     }
   } while (rspApdu.p_data[rspApdu.len - 2] == SW1_BYTES_REMAINING);
 

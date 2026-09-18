@@ -114,11 +114,14 @@ static uint32_t crc32_tab[] = {
  * in sys/libkern.h, where it can be inlined.
  */
 
-uint32_t sparse_crc32(uint32_t crc_in, const void* buf, int size) {
+uint32_t sparse_crc32(uint32_t crc_in, const void* buf, size_t size) {
   const uint8_t* p = static_cast<const uint8_t*>(buf);
   uint32_t crc;
 
   crc = crc_in ^ ~0U;
-  while (size--) crc = crc32_tab[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+  while (size > 0U) {
+      crc = crc32_tab[(crc ^ *p++) & 0xFFU] ^ (crc >> 8U);
+      --size;
+  }
   return crc ^ ~0U;
 }

@@ -110,7 +110,7 @@ struct SecureElement : public BnSecureElement {
   bool isOmapi;
 
   ESESTATUS seHalInit();
-  int internalCloseChannel(uint8_t channelNumber);
+  int internalCloseChannel(int8_t channelNumber);
   uint8_t getReserveChannelCnt(const std::vector<uint8_t>& aid);
   uint8_t getMaxChannelCnt();
   bool isClientVts(uid_t clientUid);

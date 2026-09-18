@@ -20,9 +20,9 @@
 #include <android/binder_process.h>
 #include <android/hardware/nfc/1.2/INfc.h>
 
+#include "phNxpConfig.h"
 #include "SecureElement.h"
 #include "VirtualISO.h"
-#include "phNxpConfig.h"
 
 #define MAX_NFC_GET_RETRY 30
 #define NFC_GET_SERVICE_DELAY_MS 100
@@ -70,7 +70,7 @@ static inline void waitForNFCHAL() {
   }
 }
 
-int main() {
+int main() noexcept {
   char terminalID[5] = "eSE1";
   const char* SEterminal = "eSEx";
   bool ret = false;
@@ -141,6 +141,8 @@ int main() {
     ALOGE("ios failure Exception occurred = %s ", e.what());
   } catch (std::__1::system_error& e) {
     ALOGE("system error Exception occurred = %s ", e.what());
+  } catch (...) {
+    ALOGE("Fatal unknown exception");
   }
 // Should not pass this line
 shutdown:

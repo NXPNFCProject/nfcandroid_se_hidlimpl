@@ -127,9 +127,9 @@ ScopedAStatus VirtualISO::transmit(const std::vector<uint8_t>& data,
   std::vector<uint8_t> result;
   phNxpEse_memset(&gsTxRxBuffer.cmdData, 0x00, sizeof(phNxpEse_data));
   phNxpEse_memset(&gsTxRxBuffer.rspData, 0x00, sizeof(phNxpEse_data));
-  gsTxRxBuffer.cmdData.len = data.size();
+  gsTxRxBuffer.cmdData.len = STATIC_CAST_32(data.size());
   gsTxRxBuffer.cmdData.p_data =
-      (uint8_t*)phNxpEse_memalloc(data.size() * sizeof(uint8_t));
+      (uint8_t*)phNxpEse_memalloc(gsTxRxBuffer.cmdData.len * sizeof(uint8_t));
   if (NULL == gsTxRxBuffer.cmdData.p_data) {
     LOG(ERROR) << "transmit failed to allocate the Memory!!!";
     /*Return empty vec*/
@@ -182,9 +182,16 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   LogicalChannelResponse resApduBuff;
 
   if (GET_CHIP_OS_VERSION() <= OS_VERSION_6_2) {
-    uint8_t maxLogicalChannelSupported = mMaxChannelCount - 1;
+    uint8_t maxLogicalChannelSupported = (mMaxChannelCount > 0) ? STATIC_CAST_8(mMaxChannelCount - 1U) : 0;
     uint8_t openedLogicalChannelCount = mOpenedchannelCount;
-    if (mOpenedChannels[0]) openedLogicalChannelCount--;
+    if (mOpenedChannels[0] && openedLogicalChannelCount > 0) {
+      openedLogicalChannelCount--;
+    } else {
+      ALOGE("%s: No basic channel adjustment. mOpenedChannels[0]=%d, "
+            "openedLogicalChannelCount=%d",
+            __func__, (mOpenedChannels[0]) ? 1 : 0, openedLogicalChannelCount);
+    }
+
 
     if (openedLogicalChannelCount >= maxLogicalChannelSupported) {
       LOG(ERROR) << "%s: Reached Max supported Logical Channel" << __func__;
@@ -196,7 +203,6 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   LOG(INFO) << "Acquired the lock in VISO openLogicalChannel";
 
   resApduBuff.channelNumber = -1;
-  memset(&resApduBuff, 0x00, sizeof(resApduBuff));
   if (!mIsEseInitialized) {
     ESESTATUS status = seHalInit();
     if (status != ESESTATUS_SUCCESS) {
@@ -220,8 +226,8 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   phNxpEse_memset(&cmdApdu, 0x00, sizeof(phNxpEse_data));
   phNxpEse_memset(&rspApdu, 0x00, sizeof(phNxpEse_data));
 
-  cmdApdu.len = manageChannelCommand.size();
-  cmdApdu.p_data = (uint8_t*)phNxpEse_memalloc(manageChannelCommand.size() *
+  cmdApdu.len = STATIC_CAST_32(manageChannelCommand.size());
+  cmdApdu.p_data = (uint8_t*)phNxpEse_memalloc(cmdApdu.len *
                                                sizeof(uint8_t));
   if (NULL != cmdApdu.p_data) {
     memcpy(cmdApdu.p_data, manageChannelCommand.data(), cmdApdu.len);
@@ -254,11 +260,16 @@ ScopedAStatus VirtualISO::openLogicalChannel(
     sestatus = ISecureElement::CHANNEL_NOT_AVAILABLE;
   } else if (rspApdu.p_data[rspApdu.len - 2] == 0x90 &&
              rspApdu.p_data[rspApdu.len - 1] == 0x00) {
-    if (rspApdu.p_data[0] < mMaxChannelCount && rspApdu.p_data[0] > 0) {
+    if (rspApdu.p_data[0] < mMaxChannelCount) {
       resApduBuff.channelNumber = rspApdu.p_data[0];
       mOpenedchannelCount++;
-      mOpenedChannels[resApduBuff.channelNumber] = true;
-      sestatus = SESTATUS_SUCCESS;
+      if (resApduBuff.channelNumber > 0) {
+        mOpenedChannels.at(resApduBuff.channelNumber) = true;
+        sestatus = SESTATUS_SUCCESS;
+      } else {
+        resApduBuff.channelNumber = -1;
+        sestatus = ISecureElement::CHANNEL_NOT_AVAILABLE;
+      }
     } else {
       resApduBuff.channelNumber = -1;
       sestatus = ISecureElement::CHANNEL_NOT_AVAILABLE;
@@ -316,10 +327,10 @@ ScopedAStatus VirtualISO::openLogicalChannel(
   }
   cpdu.ins = 0xA4; /* Instruction code */
   cpdu.p1 = 0x04;  /* Instruction parameter 1 */
-  cpdu.p2 = p2;    /* Instruction parameter 2 */
-  cpdu.lc = aid.size();
+  cpdu.p2 = (p2 > 0) ? p2 : 0;    /* Instruction parameter 2 */
+  cpdu.lc = STATIC_CAST_16(aid.size());
   cpdu.le_type = 0x01;
-  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
+  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(cpdu.lc * sizeof(uint8_t));
   if (NULL != cpdu.pdata) {
     memcpy(cpdu.pdata, aid.data(), cpdu.lc);
   } else {
@@ -413,10 +424,10 @@ ScopedAStatus VirtualISO::openBasicChannel(const std::vector<uint8_t>& aid,
   cpdu.cla = 0x00; /* Class of instruction */
   cpdu.ins = 0xA4; /* Instruction code */
   cpdu.p1 = 0x04;  /* Instruction parameter 1 */
-  cpdu.p2 = p2;    /* Instruction parameter 2 */
-  cpdu.lc = aid.size();
+  cpdu.p2 = (p2 > 0) ? p2 : 0;    /* Instruction parameter 2 */
+  cpdu.lc = STATIC_CAST_16(aid.size());
   cpdu.le_type = 0x01;
-  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(aid.size() * sizeof(uint8_t));
+  cpdu.pdata = (uint8_t*)phNxpEse_memalloc(cpdu.lc * sizeof(uint8_t));
   if (NULL != cpdu.pdata) {
     memcpy(cpdu.pdata, aid.data(), cpdu.lc);
   } else {
@@ -500,8 +511,7 @@ int VirtualISO::internalCloseChannel(uint8_t channelNumber) {
   ALOGE("internalCloseChannel Enter");
   ALOGI("mMaxChannelCount = %d, Closing Channel = %d", mMaxChannelCount,
         channelNumber);
-  if ((int8_t)channelNumber < DEFAULT_BASIC_CHANNEL ||
-      channelNumber >= mMaxChannelCount) {
+  if (channelNumber >= mMaxChannelCount) {
     ALOGE("invalid channel!!! %d", channelNumber);
   } else if (channelNumber > DEFAULT_BASIC_CHANNEL) {
     phNxpEse_memset(&cpdu, 0x00, sizeof(phNxpEse_7816_cpdu_t));
