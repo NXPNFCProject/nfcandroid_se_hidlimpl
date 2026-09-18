@@ -79,7 +79,7 @@ void release_file_lock(int fd) {
   close(fd);
 }
 
-int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) noexcept {
   try {
     LOG(INFO) << "se_update_agent starting up !!!";
 

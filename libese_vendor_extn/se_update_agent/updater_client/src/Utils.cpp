@@ -38,7 +38,7 @@ static bool readUint32(const std::vector<uint8_t>::const_iterator& it,
     LOG(ERROR) << "Insufficient bytes for uint32_t";
     return false;
   }
-  result = (*it << 24) | (*(it + 1) << 16) | (*(it + 2) << 8) | *(it + 3);
+  result = (uint32_t)(*it << 24) | (*(it + 1) << 16) | (*(it + 2) << 8) | *(it + 3);
   return true;
 }
 
@@ -65,7 +65,7 @@ bool parseMemoryResponse(const std::vector<uint8_t>& ese_mem_data_all,
   auto end = ese_mem_data_all.cend() - 2;  // ignore status word
 
   it += 2;  // Skip first two bytes (e.g., header)
-  const uint16_t mem_tag = (*it++ << 8) | *it++;
+  const uint16_t mem_tag = (uint16_t)(((uint32_t)(*it++ << 8) | *it++) & 0xFFFFU);
   if (mem_tag != AVL_MEMORY_TAG) {
     LOG(ERROR) << "Invalid tag: " << std::hex << std::uppercase << mem_tag
                << ", expected 0x" << AVL_MEMORY_TAG;
@@ -209,9 +209,9 @@ static uint32_t parseForJCOPBaseVersion(
   }
   // Convert ASCII string (hex representation) to decimal
   // jcopRevNum is guaranteed to have valid hex characters
-  const uint32_t decimal = std::stoul(ascii_jcopRevNum, nullptr, 16);
+  const uint64_t decimal = std::stoul(ascii_jcopRevNum, nullptr, 16);
 
-  return decimal;
+  return STATIC_CAST_32(decimal);
 }
 
 uint32_t getSEOsVersion() {

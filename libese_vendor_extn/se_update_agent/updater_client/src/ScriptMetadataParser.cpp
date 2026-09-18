@@ -73,17 +73,17 @@ static void ResetGlobalMetadataState(bool clear_version_table) {
   }
 }
 
-static uint8_t Numof_lengthbytes(uint8_t* read_buf, int32_t* pLen) {
+static uint8_t Numof_lengthbytes(uint8_t* read_buf, uint32_t* pLen) {
   static const char fn[] = "Numof_lengthbytes";
-  uint8_t len_byte = 0, i = 0;
-  int32_t wLen = 0;
+  uint8_t len_byte = 0;
+  uint32_t wLen = 0;
   LOG(DEBUG) << fn << ":enter";
 
-  if (read_buf[i] == 0x00) {
+  if (read_buf[0] == 0x00) {
     LOG(DEBUG) << "Invalid length zero";
     len_byte = 0x00;
-  } else if ((read_buf[i] & 0x80) == 0x80) {
-    len_byte = read_buf[i] & 0x0F;
+  } else if ((read_buf[0] & 0x80) == 0x80) {
+    len_byte = read_buf[0] & 0x0F;
     len_byte = len_byte + 1;  // 1 byte added for byte 0x81
   } else {
     len_byte = 0x01;
@@ -131,12 +131,24 @@ static inline int SSCANF_BYTE(const char* buf, const char* format, void* pVal) {
     Result = sscanf(buf, format, &dwVal);
 
     if (Result == 1) {
-      (*pTmp) = static_cast<unsigned char>(dwVal & 0x000000FF);
+      (*pTmp) = STATIC_CAST_8(dwVal);
     } else {
       LOG(ERROR) << __FUNCTION__ << ": sscanf failed to parse byte from buffer";
     }
   }
   return Result;
+}
+
+// Contained boundary for CERT ERR59-CPP: std::stoul may throw, but it cannot
+// escape this noexcept helper. Returns false on any conversion failure.
+static bool ParseHex32(const std::string& s, uint32_t& out) noexcept {
+  try {
+    uint64_t result = std::stoul(s.c_str(), nullptr, 16);
+    out = STATIC_CAST_32(result);
+    return true;
+  } catch (const std::exception&) {
+    return false;
+  }
 }
 
 // Function to sort vector of LoadUpdateScriptMetaInfo by elf_version
@@ -265,6 +277,25 @@ static std::vector<LoadUpdateScriptMetaInfo> filterScripts(
   return filtered_scripts;
 }
 
+static bool RunScriptFilter(
+    const std::vector<LoadUpdateScriptMetaInfo>& scripts,
+    SemsScriptType script_type, const std::vector<uint8_t>& applet_aid,
+    std::vector<LoadUpdateScriptMetaInfo>& out) noexcept {
+  try {
+    out = filterScripts(scripts, script_type, applet_aid);
+    for (auto& item : out) {
+      LOG(DEBUG) << item.script_path << " " << toString(item.elf_version) << " "
+                 << toString(item.elf_base_version);
+    }
+    return true;
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Exception while filtering script_type "
+               << static_cast<uint32_t>(script_type) << ": " << e.what();
+    out.clear();
+    return false;
+  }
+}
+
 // Filters both LOAD(if available) and UPDATE type of
 // scripts for each applet. Checks for their compatibility
 // and prepares SemsScriptInfo for given applet aid.
@@ -275,29 +306,13 @@ static std::vector<SemsScriptInfo> filterScriptsForAid(
       selected_load_scripts;
   std::vector<SemsScriptInfo> filtered_scripts;
 
-  try {
-    selected_update_scripts = filterScripts(scripts, UPDATE_SCRIPT, applet_aid);
-    for (auto& item : selected_update_scripts) {
-      LOG(DEBUG) << item.script_path << " " << toString(item.elf_version) << " "
-                 << toString(item.elf_base_version) << std::endl;
-    }
-  } catch (const std::exception& e) {
-    LOG(ERROR) << "Exception while filtering for UPDATE_SCRIPT: " << e.what();
-    // Reaching here means there is no valid update/load scripts for this
-    // applet_aid
+  if (!RunScriptFilter(scripts, UPDATE_SCRIPT, applet_aid,
+                       selected_update_scripts)) {
     return {};
   }
 
-  try {
-    selected_load_scripts = filterScripts(scripts, LOAD_SCRIPT, applet_aid);
-    for (auto& item : selected_load_scripts) {
-      LOG(DEBUG) << item.script_path << " " << toString(item.elf_version) << " "
-                 << toString(item.elf_base_version);
-    }
-  } catch (const std::exception& e) {
-    LOG(ERROR) << "Exception while filtering for LOAD_SCRIPT: " << e.what();
-    // Reaching here means provided load scripts for this applet_aid are not
-    // valid
+  if (!RunScriptFilter(scripts, LOAD_SCRIPT, applet_aid,
+                       selected_load_scripts)) {
     return {};
   }
 
@@ -343,11 +358,8 @@ static std::vector<SemsScriptInfo> filterScriptsForAid(
       entry.applet_aid_partial = selected_update_scripts[i].applet_aid_partial;
       entry.load_script_exists =
           (!non_amdH_upgrade_only && amdH_upgrade_compatible);
-      entry.update_script_exists =
-          (non_amdH_upgrade_only || amdH_upgrade_compatible);
-      entry.update_script = (non_amdH_upgrade_only || amdH_upgrade_compatible)
-                                ? selected_update_scripts[i]
-                                : empty;
+      entry.update_script_exists = true;
+      entry.update_script = selected_update_scripts[i];
       entry.load_script = (!non_amdH_upgrade_only && amdH_upgrade_compatible)
                               ? selected_load_scripts[i]
                               : empty;
@@ -647,7 +659,7 @@ static void ParseResponseLocal(GetStatusResponseType resp_type,
   LOG(DEBUG) << "resp_type is " << resp_type;
   if (resp_type == GetStatusResponseType::INSTANCE_DATA) {
     uint16_t offset = 0;
-    if (getstatus_resp_vec[offset] == 0xE3) {
+    if (getstatus_resp_vec.at(offset) == 0xE3) {
       LOG(DEBUG) << "parsing first type of response";
       offset = offset + 2;
     } else {
@@ -655,24 +667,24 @@ static void ParseResponseLocal(GetStatusResponseType resp_type,
       return;
     }
     while (offset < getstatus_resp_vec.size() - 4) {
-      if (getstatus_resp_vec[offset] == 0x4F) {
+      if (getstatus_resp_vec.at(offset) == 0x4F) {
         // Complete instance AID
         offset += 1;
-        const uint16_t aid_len = getstatus_resp_vec[offset];
+        const uint16_t aid_len = getstatus_resp_vec.at(offset);
         const std::vector<uint8_t> instance_aid_complete(
-            &(getstatus_resp_vec[offset + 1]),
-            &(getstatus_resp_vec[offset + 1]) + aid_len);
-        offset = offset + 1 + aid_len;
+            &(getstatus_resp_vec.at(offset + 1)),
+            &(getstatus_resp_vec.at(offset + 1)) + aid_len);
+        offset = STATIC_CAST_16(offset + 1U + aid_len);
         LOG(DEBUG) << "parsed instance_aid_complete: "
                    << toString(instance_aid_complete);
         temp.instance_aid_complete = instance_aid_complete;
-      } else if (getstatus_resp_vec[offset] == 0xC4) {
+      } else if (getstatus_resp_vec.at(offset) == 0xC4) {
         offset += 1;
-        const uint16_t associated_elf_aid_len = getstatus_resp_vec[offset];
+        const uint16_t associated_elf_aid_len = getstatus_resp_vec.at(offset);
         const std::vector<uint8_t> associated_elf_aid(
-            &(getstatus_resp_vec[offset + 1]),
-            &(getstatus_resp_vec[offset + 1]) + associated_elf_aid_len);
-        offset = offset + 1 + associated_elf_aid_len;
+            &(getstatus_resp_vec.at(offset + 1)),
+            &(getstatus_resp_vec.at(offset + 1)) + associated_elf_aid_len);
+        offset = STATIC_CAST_16(offset + 1U + associated_elf_aid_len);
         temp.associated_elf_aid = associated_elf_aid;
         LOG(DEBUG) << "parsed associated_elf_aid: "
                    << toString(associated_elf_aid);
@@ -682,50 +694,50 @@ static void ParseResponseLocal(GetStatusResponseType resp_type,
     // parse response for matching ELF AID + (module_aids) + corresponding ELF
     // version
     uint16_t offset = 0;
-    if (getstatus_resp_vec[offset] == 0xE3) {
+    if (getstatus_resp_vec.at(offset) == 0xE3) {
       LOG(DEBUG) << "parsing second type of response";
       /*offset = offset + 2;*/
     } else {
       LOG(ERROR) << "unknown response received";
     }
     while (offset < getstatus_resp_vec.size() - 4) {
-      if (getstatus_resp_vec[offset] == 0xE3) {
+      if (getstatus_resp_vec.at(offset) == 0xE3) {
         struct MatchingELF matching_elf;
         // memset(&matching_elf, 0, sizeof(struct MatchingELF));
         matching_elf.reset();
         LOG(DEBUG) << "parse E3 Tag";
         offset += 1;
-        const uint16_t tagE3Len = getstatus_resp_vec[offset];
+        const uint16_t tagE3Len = getstatus_resp_vec.at(offset);
         offset += 1;
         const uint16_t current_offset = offset;
         while ((offset - current_offset) < (tagE3Len)) {
-          if (getstatus_resp_vec[offset] == 0x4F) {
+          if (getstatus_resp_vec.at(offset) == 0x4F) {
             LOG(DEBUG) << "parse 4F Tag";
             offset += 1;
-            const uint16_t elf_aid_len = getstatus_resp_vec[offset];
+            const uint16_t elf_aid_len = getstatus_resp_vec.at(offset);
             const std::vector<uint8_t> elf_aid_complete(
-                &(getstatus_resp_vec[offset + 1]),
-                &(getstatus_resp_vec[offset + 1]) + elf_aid_len);
+                &(getstatus_resp_vec.at(offset + 1)),
+                &(getstatus_resp_vec.at(offset + 1)) + elf_aid_len);
             offset += elf_aid_len + 1;
             LOG(DEBUG) << "ELFAID: " << toString(elf_aid_complete);
             matching_elf.elf_aid_complete = elf_aid_complete;
-          } else if (getstatus_resp_vec[offset] == 0x84) {
+          } else if (getstatus_resp_vec.at(offset) == 0x84) {
             LOG(DEBUG) << "parse module AIDs";
             offset += 1;
-            const uint16_t module_aid_len = getstatus_resp_vec[offset];
+            const uint16_t module_aid_len = getstatus_resp_vec.at(offset);
             const std::vector<uint8_t> module_aid_complete(
-                &(getstatus_resp_vec[offset + 1]),
-                &(getstatus_resp_vec[offset + 1]) + module_aid_len);
+                &(getstatus_resp_vec.at(offset + 1)),
+                &(getstatus_resp_vec.at(offset + 1)) + module_aid_len);
             LOG(DEBUG) << "module_aid: " << toString(module_aid_complete);
             matching_elf.module_aids.push_back(module_aid_complete);
             offset += module_aid_len + 1;
-          } else if (getstatus_resp_vec[offset] == 0xCE) {
+          } else if (getstatus_resp_vec.at(offset) == 0xCE) {
             LOG(DEBUG) << "parse ELF version";
             offset += 1;
-            const uint16_t elf_ver_len = getstatus_resp_vec[offset];
+            const uint16_t elf_ver_len = getstatus_resp_vec.at(offset);
             const std::vector<uint8_t> elf_version(
-                &(getstatus_resp_vec[offset + 1]),
-                &(getstatus_resp_vec[offset + 1]) + elf_ver_len);
+                &(getstatus_resp_vec.at(offset + 1)),
+                &(getstatus_resp_vec.at(offset + 1)) + elf_ver_len);
             LOG(DEBUG) << "elf_version: " << toString(elf_version);
             offset += elf_ver_len + 1;
             matching_elf.elf_version = elf_version;
@@ -808,7 +820,7 @@ void SetScriptExecutionState(ExecutionState script_exe_state) {
 // AuthFrame signature uniquely identifies a given sems script
 static void ParseAuthFrameSignature(const std::string& auth_frame_string,
                                     std::vector<uint8_t>& auth_frame_sign) {
-  uint8_t read_byte;
+  uint8_t read_byte = 0;
   const uint16_t size_ePK_SP_ENC = 65;
   const uint16_t size_E_K_K1 = 16;
   const uint16_t size_SHA256 = 32;
@@ -821,7 +833,7 @@ static void ParseAuthFrameSignature(const std::string& auth_frame_string,
   }
   LOG(DEBUG) << toString(auth_frame);
   // extract signature from auth frame
-  int32_t pLen = 0;
+  uint32_t pLen = 0;
   // tag60
   uint32_t offset = 0;
   uint8_t len_byte = Numof_lengthbytes(&auth_frame[offset + 1], &pLen);
@@ -830,7 +842,7 @@ static void ParseAuthFrameSignature(const std::string& auth_frame_string,
   len_byte = Numof_lengthbytes(&auth_frame[offset + 1], &pLen);
   offset = offset + 1 + len_byte;
   offset = offset + size_ePK_SP_ENC + size_E_K_K1 + size_SHA256;
-  if (auth_frame[offset] == 0x30) {
+  if (auth_frame.at(offset) == 0x30) {
     LOG(DEBUG) << "Auth frame signature found";
     len_byte = Numof_lengthbytes(&auth_frame[offset + 1], &pLen);
     LOG(DEBUG) << "len_byte is " << static_cast<uint32_t>(len_byte)
@@ -995,21 +1007,15 @@ ParseMetadataError ParseSemsMetadata(const char* path) {
             hexStringtoBytes(value.first);
       }
       if (key == "MinVolatileMemory") {
-        try {
-          load_update_script_temp.mem_req.min_volatile_memory_bytes =
-              static_cast<uint32_t>(
-                  std::stoul(value.first.c_str(), nullptr, 16));
-        } catch (const std::invalid_argument& e) {
+        if (!ParseHex32(value.first,
+                        load_update_script_temp.mem_req.min_volatile_memory_bytes)) {
           LOG(ERROR) << "MinVolatileMemory: value is not a valid hex number";
           return ParseMetadataError::INVALID_HEX_FIELD;
         }
       }
       if (key == "MinNonVolatileMemory") {
-        try {
-          load_update_script_temp.mem_req.min_non_volatile_memory_bytes =
-              static_cast<uint32_t>(
-                  std::stoul(value.first.c_str(), nullptr, 16));
-        } catch (const std::invalid_argument& e) {
+        if (!ParseHex32(value.first,
+                        load_update_script_temp.mem_req.min_non_volatile_memory_bytes)) {
           LOG(ERROR) << "MinNonVolatileMemory: value is not a valid hex number";
           return ParseMetadataError::INVALID_HEX_FIELD;
         }

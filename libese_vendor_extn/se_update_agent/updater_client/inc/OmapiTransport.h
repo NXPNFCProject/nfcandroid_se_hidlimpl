@@ -41,6 +41,7 @@
 #include <aidl/android/se/omapi/ISecureElementReader.h>
 #include <aidl/android/se/omapi/ISecureElementService.h>
 #include <aidl/android/se/omapi/ISecureElementSession.h>
+#include <android-base/logging.h>
 #include <android/binder_manager.h>
 
 #include <map>
@@ -131,8 +132,15 @@ class OmapiTransport : public ITransport {
   bool openChannelToApplet();
   inline uint16_t getApduStatus(std::vector<uint8_t>& inputData) {
     // Last two bytes are the status SW0SW1
-    const uint8_t SW0 = inputData.at(inputData.size() - 2);
-    const uint8_t SW1 = inputData.at(inputData.size() - 1);
+    uint8_t SW0 = 0x64U;
+    uint8_t SW1 = 0xFFU;
+    if (inputData.size() >= 2) {
+      SW0 = inputData.at(inputData.size() - 2);
+      SW1 = inputData.at(inputData.size() - 1);
+    } else {
+      LOG(ERROR) << __func__ << ": buffer too small (" << inputData.size()
+                 << ")";
+    }
     return (SW0 << 8 | SW1);
   }
 };

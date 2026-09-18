@@ -25,6 +25,11 @@
 #include "eSEClientIntf.h"
 #define SESTATUS_OK SESTATUS_SUCCESS
 #else
+
+#define STATIC_CAST_8(x) static_cast<uint8_t>(x & 0xFFU)
+#define STATIC_CAST_16(x) static_cast<uint16_t>(x & 0xFFFFU)
+#define STATIC_CAST_32(x) static_cast<uint32_t>(x & 0xFFFFFFFFU)
+
 typedef enum : uint8_t {
   SESTATUS_OK = (0x00),
   SESTATUS_FAILED = (0x03),

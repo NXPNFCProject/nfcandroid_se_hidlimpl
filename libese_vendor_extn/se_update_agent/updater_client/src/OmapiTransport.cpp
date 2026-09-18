@@ -36,7 +36,6 @@
 #define LOG_TAG "OmapiTransport"
 #include "OmapiTransport.h"
 
-#include <android-base/logging.h>
 #include <android-base/stringprintf.h>
 #include <arpa/inet.h>
 #include <hardware_legacy/power.h>
