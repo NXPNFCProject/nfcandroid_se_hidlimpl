@@ -348,9 +348,11 @@ tLSC_STATUS LSC_OpenChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
                ((rspApdu.p_data[rspApdu.len - 2] == 0x90) &&
                 (rspApdu.p_data[rspApdu.len - 1] == 0x00))) {
       uint8_t cnt = Os_info->channel_cnt;
-      Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[rspApdu.len - 3];
-      Os_info->Channel_Info[cnt].isOpend = true;
-      Os_info->channel_cnt++;
+      if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+        Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[rspApdu.len - 3];
+        Os_info->Channel_Info[cnt].isOpend = true;
+        Os_info->channel_cnt++;
+      }
       status = STATUS_OKAY;
     } else {
       memcpy(&lsExecuteResp[2], &rspApdu.p_data[rspApdu.len - 2], 2);
@@ -453,11 +455,13 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       status = Process_SelectRsp(&rspApdu.p_data[0], (rspApdu.len - 2));
 #else
       const uint8_t cnt = Os_info->channel_cnt;
-      Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[0];
-      ALOGD("Channel_cnt = %d channel_id= %d", cnt,
-            Os_info->Channel_Info[cnt].channel_id);
-      Os_info->Channel_Info[cnt].isOpend = true;
-      Os_info->channel_cnt++;
+      if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+        Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[0];
+        ALOGD("Channel_cnt = %d channel_id= %d", cnt,
+              Os_info->Channel_Info[cnt].channel_id);
+        Os_info->Channel_Info[cnt].isOpend = true;
+        Os_info->channel_cnt++;
+      }
       status = Process_SelectRsp(&rspApdu.p_data[1], (rspApdu.len - 2));
 #endif
       ALOGD(
@@ -502,9 +506,11 @@ tLSC_STATUS LSC_SelectLsc(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
         status = Process_SelectRsp(rspApdu.p_data, (rspApdu.len - 2));
 #else
         const uint8_t cnt = Os_info->channel_cnt;
-        Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[0];
-        Os_info->Channel_Info[cnt].isOpend = true;
-        Os_info->channel_cnt++;
+        if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+          Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[0];
+          Os_info->Channel_Info[cnt].isOpend = true;
+          Os_info->channel_cnt++;
+        }
         status = Process_SelectRsp(&rspApdu.p_data[1], (rspApdu.len - 2));
 #endif
         ALOGI("Updater Type changed to SEMSUpdater");
@@ -1111,9 +1117,11 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
            (rspApdu.p_data[rspApdu.len - 1] == 0x00))) {
         ALOGE("open channel success");
         const uint8_t cnt = Os_info->channel_cnt;
-        Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[rspApdu.len - 3];
-        Os_info->Channel_Info[cnt].isOpend = true;
-        Os_info->channel_cnt++;
+        if (cnt < (sizeof(Os_info->Channel_Info) / sizeof(Os_info->Channel_Info[0]))) {
+          Os_info->Channel_Info[cnt].channel_id = rspApdu.p_data[rspApdu.len - 3];
+          Os_info->Channel_Info[cnt].isOpend = true;
+          Os_info->channel_cnt++;
+        }
       } else {
         ALOGE("channel open failed");
       }
@@ -1311,6 +1319,12 @@ tLSC_STATUS LSC_ProcessResp(Lsc_ImageInfo_t* image_info, int32_t recvlen,
   }
 
   else if ((recvlen > 0x02) && (sw[0] == 0x63) && (sw[1] == 0x10)) {
+    static int recursion_depth = 0;
+    if (recursion_depth >= 10) {
+      ALOGE("%s: recursion depth limit reached", fn);
+      return STATUS_FAILED;
+    }
+    recursion_depth++;
     if (temp_len != 0) {
       memcpy((trans_info->sTemp_recvbuf + temp_len), RecvData, (recvlen - 2));
       trans_info->sSendlength = temp_len + (recvlen - 2);
@@ -1322,6 +1336,7 @@ tLSC_STATUS LSC_ProcessResp(Lsc_ImageInfo_t* image_info, int32_t recvlen,
       trans_info->sSendlength = recvlen - 2;
     }
     status = LSC_SendtoEse(image_info, status, trans_info);
+    recursion_depth--;
   } else if ((recvlen > 0x02) && (sw[0] == 0x63) && (sw[1] == 0x20)) {
     AID_ARRAY[0] = recvlen + 3;
     AID_ARRAY[1] = 00;
