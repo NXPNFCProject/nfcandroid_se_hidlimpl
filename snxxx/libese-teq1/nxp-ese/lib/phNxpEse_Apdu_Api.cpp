@@ -27,7 +27,8 @@
 #include <vector>
 
 static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
-                                        uint8_t** pcmd_data, uint32_t* cmd_len);
+                                        std::vector<uint8_t>& cmd_data,
+                                        uint32_t* cmd_len);
 
 /******************************************************************************
  * Function         phNxpEse_7816_Transceive
@@ -45,7 +46,7 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
   NXP_LOG_ESE_D(" %s Enter \n", __FUNCTION__);
 
   uint32_t cmd_len = 0;
-  uint8_t* pCmd_data = NULL;
+  std::vector<uint8_t> pCmd_data;
   phNxpEse_data pCmdTrans;
   phNxpEse_data pRspTrans;
   phNxpEse_memset(&pCmdTrans, 0x00, sizeof(phNxpEse_data));
@@ -63,10 +64,10 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
     NXP_LOG_ESE_E(" %s Invalid response buffer \n", __FUNCTION__);
     status = ESESTATUS_INVALID_BUFFER;
   } else {
-    status = phNxpEse_7816_FrameCmd(pCmd, &pCmd_data, &cmd_len);
+    status = phNxpEse_7816_FrameCmd(pCmd, pCmd_data, &cmd_len);
     if (ESESTATUS_SUCCESS == status) {
       pCmdTrans.len = cmd_len;
-      pCmdTrans.p_data = pCmd_data;
+      pCmdTrans.p_data = pCmd_data.data();
       status = phNxpEse_Transceive(&pCmdTrans, &pRspTrans);
       if (ESESTATUS_SUCCESS != status) {
         NXP_LOG_ESE_E(" %s phNxpEse_Transceive Failed \n", __FUNCTION__);
@@ -108,10 +109,7 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
   }
   if (pRspTrans.p_data != NULL) {
     phNxpEse_free(pRspTrans.p_data);
-  }
-  if (pCmd_data != NULL) {
-    NXP_LOG_ESE_D("Freeing memory pCmd_data");
-    phNxpEse_free(pCmd_data);
+    pRspTrans.p_data = NULL;
   }
   NXP_LOG_ESE_D(" %s Exit status 0x%x \n", __FUNCTION__, status);
   return status;
@@ -125,7 +123,7 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
  *
  * \param[in]       pCmd- Structure pointer passed from
  *application
- * \param[in]        **pcmd_data - Hold the allocated memory buffer for
+ * \param[in]        cmd_data - Hold the allocated memory buffer for
  *command.
  * \param[in]        *cmd_len - Hold the buffer length, update by this
  *function
@@ -135,13 +133,17 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
  */
 
 static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
-                                        uint8_t** pcmd_data,
+                                        std::vector<uint8_t>& cmd_data,
                                         uint32_t* cmd_len) {
   uint32_t cmd_total_len = MIN_HEADER_LEN; /* header is always 4 bytes */
   uint8_t lc_len = 0;
   uint8_t le_len = 0;
 
-  NXP_LOG_ESE_D("%s  pCmd->lc = %d, pCmd->le_type = %d", __FUNCTION__, pCmd->lc,
+  if ((pCmd == NULL) || (cmd_len == NULL)) {
+    NXP_LOG_ESE_E("%s Invalid parameter", __FUNCTION__);
+    return ESESTATUS_INVALID_PARAMETER;
+  }
+  NXP_LOG_ESE_D("%s pCmd->lc = %d, pCmd->le_type = %d", __FUNCTION__, pCmd->lc,
                 pCmd->le_type);
   /* calculate the total buffer length */
   if (pCmd->lc > 0) {
@@ -195,59 +197,59 @@ static ESESTATUS phNxpEse_7816_FrameCmd(pphNxpEse_7816_cpdu_t pCmd,
   NXP_LOG_ESE_D("%s cmd_total_len = %d, le_len = %d, lc_len = %d", __FUNCTION__,
                 cmd_total_len, le_len, lc_len);
 
-  std::vector<uint8_t> frame;
-  frame.reserve(cmd_total_len);
+  cmd_data.clear();
+  cmd_data.reserve(cmd_total_len);
   /* 4-byte header */
-  frame.push_back(pCmd->cla);
-  frame.push_back(pCmd->ins);
-  frame.push_back(pCmd->p1);
-  frame.push_back(pCmd->p2);
+  cmd_data.push_back(pCmd->cla);
+  cmd_data.push_back(pCmd->ins);
+  cmd_data.push_back(pCmd->p1);
+  cmd_data.push_back(pCmd->p2);
 
   /* lc_len can be 0, 1 or 3 bytes */
   if (lc_len > 0) {
     if (lc_len == 1) {
-      frame.push_back((uint8_t)pCmd->lc);
+      cmd_data.push_back((uint8_t)pCmd->lc);
     } else {
       /* extended cmd buffer*/
-      frame.push_back(0x00); /* three byte lc */
-      frame.push_back((uint8_t)((pCmd->lc & 0xFF00) >> 8));
-      frame.push_back((uint8_t)(pCmd->lc & 0x00FF));
+      cmd_data.push_back(0x00); /* three byte lc */
+      cmd_data.push_back((uint8_t)((pCmd->lc & 0xFF00) >> 8));
+      cmd_data.push_back((uint8_t)(pCmd->lc & 0x00FF));
     }
     if (pCmd->pdata == NULL) {
       NXP_LOG_ESE_E("%s Invalid data buffer from application", __FUNCTION__);
       return ESESTATUS_INVALID_BUFFER;
     }
     /* copy the lc bytes data */
-    frame.insert(frame.end(), pCmd->pdata, pCmd->pdata + pCmd->lc);
+    cmd_data.insert(cmd_data.end(), pCmd->pdata, pCmd->pdata + pCmd->lc);
   }
   /* le_len can be 0, 1, 2 or 3 bytes */
   if (le_len > 0) {
     if (le_len == 1) {
       if (pCmd->le == 256) {
         /* if le is 256 assign max value*/
-        frame.push_back(0x00);
+        cmd_data.push_back(0x00);
       } else {
-        frame.push_back((uint8_t)pCmd->le);
+        cmd_data.push_back((uint8_t)pCmd->le);
       }
     } else {
       if (pCmd->le == 65536) {
         if (le_len == 3) {
           /* assign max value */
-          frame.push_back(0x00); /* three byte le */
+          cmd_data.push_back(0x00); /* three byte le */
         }
-        frame.push_back(0x00);
-        frame.push_back(0x00);
+        cmd_data.push_back(0x00);
+        cmd_data.push_back(0x00);
       } else {
         if (le_len == 3) {
-          frame.push_back(0x00); /* three byte le */
+          cmd_data.push_back(0x00); /* three byte le */
         }
-        frame.push_back((uint8_t)((pCmd->le & 0x0000FF00) >> 8));
-        frame.push_back((uint8_t)(pCmd->le & 0x000000FF));
+        cmd_data.push_back((uint8_t)((pCmd->le & 0x0000FF00) >> 8));
+        cmd_data.push_back((uint8_t)(pCmd->le & 0x000000FF));
       }
     }
   }
-  *pcmd_data = frame.data();
-  *cmd_len = (uint32_t)(frame.size() & 0xFFFFFFFFU);
+
+  *cmd_len = (uint32_t)(cmd_data.size() & 0xFFFFFFFFU);
   NXP_LOG_ESE_D("Exit %s cmd_total_len = %d, index = %d", __FUNCTION__,
                 *cmd_len, cmd_total_len);
   return ESESTATUS_SUCCESS;
