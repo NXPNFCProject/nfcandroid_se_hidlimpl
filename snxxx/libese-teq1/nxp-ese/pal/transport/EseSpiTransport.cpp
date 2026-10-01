@@ -219,7 +219,12 @@ int EseSpiTransport::Read(void* pDevHandle, uint8_t* pBuffer,
   if (nNbBytesToRead < 0) {
     nNbBytesToRead = 0;
   }
-  return read(fd, (void*)pBuffer, (nNbBytesToRead));
+  long result = read(fd, (void*)pBuffer, (nNbBytesToRead));
+  if (!std::in_range<int>(result)) {
+    NXP_LOG_ESE_E("%s: read failed, result: %ld", __func__, result);
+    return ESESTATUS_IOCTL_FAILED;
+  }
+  return static_cast<int>(result);
 }
 
 /*******************************************************************************

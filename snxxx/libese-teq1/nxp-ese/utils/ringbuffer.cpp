@@ -83,6 +83,10 @@ size_t ringbuffer_size(const ringbuffer_t* rb) {
 size_t ringbuffer_insert(ringbuffer_t* rb, const uint8_t* p, size_t length) {
   assert(rb);
   assert(p);
+  if (rb->base == NULL) {
+    ALOGE("%s: rb->base is NULL", __func__);
+    return 0;
+  }
 
   if (length > ringbuffer_available(rb)) length = ringbuffer_available(rb);
 
@@ -113,6 +117,10 @@ size_t ringbuffer_peek(const ringbuffer_t* rb, off_t offset, uint8_t* p,
   assert(p);
   assert(offset >= 0);
   if (offset < 0) return 0;
+  if (rb->base == NULL) {
+    ALOGE("%s: rb->base is NULL", __func__);
+    return 0;
+  }
 
   assert((size_t)offset <= ringbuffer_size(rb));
   if ((size_t)offset > ringbuffer_size(rb)) return 0;

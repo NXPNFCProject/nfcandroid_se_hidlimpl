@@ -230,6 +230,10 @@ ESESTATUS NfcAdaptation::resetEse(uint64_t level) {
 
   NXP_LOG_ESE_D("%s : Enter", func);
 
+  if (!std::in_range<int64_t>(level)) {
+      NXP_LOG_ESE_E("%s : invalid reset level", func);
+      return ESESTATUS_FAILED;
+  }
   if (mAidlHalNxpNfc != nullptr) {
     mAidlHalNxpNfc->resetEse(level, &ret);
     if (ret) {
