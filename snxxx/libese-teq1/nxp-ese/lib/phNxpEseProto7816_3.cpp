@@ -1971,6 +1971,7 @@ ESESTATUS phNxpEseProto7816_Close(
       }
     }
   }
+  phNxpEse_FlushData();
   phNxpEse_memcpy(pSecureTimerParams,
                   &phNxpEseProto7816_3_Var.secureTimerParams,
                   sizeof(phNxpEseProto7816SecureTimer_t));
@@ -2019,6 +2020,7 @@ ESESTATUS phNxpEseProto7816_CloseAllSessions(void) {
       phNxpEse_free(buffer);
       phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState =
           PH_NXP_ESE_PROTO_7816_IDLE;
+      phNxpEse_FlushData();
     }
   } else {
     NXP_LOG_ESE_D("%s Function not supported ", __FUNCTION__);
