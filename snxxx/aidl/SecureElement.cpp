@@ -525,7 +525,7 @@ ScopedAStatus SecureElement::openLogicalChannel(
   } else {
     /*Status word to be passed as part of response
     So include additional length*/
-    uint16_t responseLen = rpdu.len + 2;
+    uint16_t responseLen = static_cast<uint16_t>((rpdu.len + 2U) & 0xFFFFU);
     resApduBuff.selectResponse.resize(responseLen);
     memcpy(&resApduBuff.selectResponse[0], rpdu.pdata, rpdu.len);
     resApduBuff.selectResponse[responseLen - 1] = rpdu.sw2;
@@ -711,7 +711,7 @@ ScopedAStatus SecureElement::openBasicChannel(
   } else {
     /*Status word to be passed as part of response
     So include additional length*/
-    uint16_t responseLen = rpdu.len + 2;
+    uint16_t responseLen = static_cast<uint16_t>((rpdu.len + 2U) & 0xFFFFU);
     result.resize(responseLen);
     memcpy(&result[0], rpdu.pdata, rpdu.len);
     result[responseLen - 1] = rpdu.sw2;
