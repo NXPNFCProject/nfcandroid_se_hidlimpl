@@ -109,7 +109,6 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
   }
   if (pRspTrans.p_data != NULL) {
     phNxpEse_free(pRspTrans.p_data);
-    pRspTrans.p_data = NULL;
   }
   NXP_LOG_ESE_D(" %s Exit status 0x%x \n", __FUNCTION__, status);
   return status;

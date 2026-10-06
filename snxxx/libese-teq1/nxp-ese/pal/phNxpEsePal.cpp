@@ -332,7 +332,6 @@ void* phPalEse_calloc(size_t datatype, size_t size) {
 void phPalEse_free(void* ptr) {
   if (ptr != NULL) {
     free(ptr);
-    ptr = NULL;
   }
   return;
 }

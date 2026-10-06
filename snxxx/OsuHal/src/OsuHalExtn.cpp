@@ -216,7 +216,6 @@ OsuHalExtn::OsuApduMode OsuHalExtn::checkTransmit(
       (isJcopOSUMode && (length == ISO7816_SHORT_APDU_HEADER &&
                          !memcmp(input, defaultSelectAid, length)))) {
     phNxpEse_free(input);
-    input = nullptr;
     halMode = OSU_BLOCKED_MODE;
   } else if ((*input == OSU_PROP_CLA) &&
              (*(input + ISO7816_INS_OFFSET) == OSU_PROP_INS) &&
@@ -262,7 +261,6 @@ OsuHalExtn::OsuApduMode OsuHalExtn::checkTransmit(
     // Update mode after eSE reset
     checkAndUpdateOsuMode();
     phNxpEse_free(input);
-    input = nullptr;
     halMode = OSU_RST_MODE;
   } else {
     // Process remaining OSU commands

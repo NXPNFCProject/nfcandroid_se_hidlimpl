@@ -355,8 +355,8 @@ ScopedAStatus VirtualISO::openLogicalChannel(
     uint16_t responseLen = static_cast<uint16_t>((rpdu.len + 2U) & 0xFFFFU);
     resApduBuff.selectResponse.resize(responseLen);
     memcpy(&resApduBuff.selectResponse[0], rpdu.pdata, rpdu.len);
-    resApduBuff.selectResponse[responseLen - 1] = rpdu.sw2;
-    resApduBuff.selectResponse[responseLen - 2] = rpdu.sw1;
+    resApduBuff.selectResponse[responseLen - 1U] = rpdu.sw2;
+    resApduBuff.selectResponse[responseLen - 2U] = rpdu.sw1;
 
     /*Status is success*/
     if (rpdu.sw1 == 0x90 && rpdu.sw2 == 0x00) {
@@ -460,8 +460,8 @@ ScopedAStatus VirtualISO::openBasicChannel(const std::vector<uint8_t>& aid,
     uint16_t responseLen = static_cast<uint16_t>((rpdu.len + 2U) & 0xFFFFU);
     result.resize(responseLen);
     memcpy(&result[0], rpdu.pdata, rpdu.len);
-    result[responseLen - 1] = rpdu.sw2;
-    result[responseLen - 2] = rpdu.sw1;
+    result[responseLen - 1U] = rpdu.sw2;
+    result[responseLen - 2U] = rpdu.sw1;
 
     /*Status is success*/
     if ((rpdu.sw1 == 0x90) && (rpdu.sw2 == 0x00)) {

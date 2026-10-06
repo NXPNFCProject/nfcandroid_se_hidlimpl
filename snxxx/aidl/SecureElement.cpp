@@ -528,8 +528,8 @@ ScopedAStatus SecureElement::openLogicalChannel(
     uint16_t responseLen = static_cast<uint16_t>((rpdu.len + 2U) & 0xFFFFU);
     resApduBuff.selectResponse.resize(responseLen);
     memcpy(&resApduBuff.selectResponse[0], rpdu.pdata, rpdu.len);
-    resApduBuff.selectResponse[responseLen - 1] = rpdu.sw2;
-    resApduBuff.selectResponse[responseLen - 2] = rpdu.sw1;
+    resApduBuff.selectResponse[responseLen - 1U] = rpdu.sw2;
+    resApduBuff.selectResponse[responseLen - 2U] = rpdu.sw1;
 
     if (rpdu.sw1 == SW1_BYTES_REMAINING) {
       sestatus =
@@ -714,8 +714,8 @@ ScopedAStatus SecureElement::openBasicChannel(
     uint16_t responseLen = static_cast<uint16_t>((rpdu.len + 2U) & 0xFFFFU);
     result.resize(responseLen);
     memcpy(&result[0], rpdu.pdata, rpdu.len);
-    result[responseLen - 1] = rpdu.sw2;
-    result[responseLen - 2] = rpdu.sw1;
+    result[responseLen - 1U] = rpdu.sw2;
+    result[responseLen - 2U] = rpdu.sw1;
     if (rpdu.sw1 == SW1_BYTES_REMAINING) {
       sestatus = getResponseInternal(cpdu.cla, rpdu, result);
       if (sestatus != SESTATUS_SUCCESS) {
