@@ -2072,7 +2072,7 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
   pTranscv_Info->sSendData[3] = 0x00;
   /*If the certificate is less than 255 bytes*/
   if (wCertfLen <= 251) {
-    ALOGD("Certificate is greater than 255");
+    ALOGD("Certificate length is less than 255 bytes");
     offset = STATIC_CAST_16((uint32_t)offset + *tag45Len);
     if (!LS_BUF_INDEX_VALID(offset)) {
       ALOGD("offset is greater than the 1024");
@@ -2083,7 +2083,8 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
         read_buf[offset] == TAG_CCM_PERMISSION) {
       uint32_t tag53Len = 0;
       uint8_t len_byte = 0;
-      len_byte = Numof_lengthbytes(&read_buf[offset + 1], &tag53Len);
+      offset = STATIC_CAST_16((uint32_t)offset + 1U);
+      len_byte = Numof_lengthbytes(&read_buf[offset], &tag53Len);
       offset = STATIC_CAST_16((uint64_t)offset + tag53Len + len_byte);
       ALOGD("%s: Verified TAG TAG_CCM_PERMISSION = 0x53", fn);
       if (LS_BUF_INDEX_VALID(offset + 1) && read_buf[offset] == 0x73) {
