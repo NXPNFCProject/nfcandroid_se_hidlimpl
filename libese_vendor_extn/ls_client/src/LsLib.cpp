@@ -1152,7 +1152,7 @@ tLSC_STATUS LSC_SendtoEse(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
       }
     }
   }
-  phLS_memset(&cmdApdu, 0x00, sizeof(phNxpLs_data));
+  (void)phLS_memset(&cmdApdu, 0x00, sizeof(phNxpLs_data));
   phLS_memset(&rspApdu, 0x00, sizeof(phNxpLs_data));
 
   cmdApdu.len = pTranscv_Info->sSendlength;
@@ -1288,7 +1288,7 @@ tLSC_STATUS LSC_CloseChannel(Lsc_ImageInfo_t* Os_info, tLSC_STATUS status,
     for (cnt = 0; (cnt < Os_info->channel_cnt); cnt++) {
       if (Os_info->Channel_Info[cnt].isOpend == false) continue;
 
-      phLS_memset(&cmdApdu, 0x00, sizeof(phNxpLs_data));
+      (void)phLS_memset(&cmdApdu, 0x00, sizeof(phNxpLs_data));
       phLS_memset(&rspApdu, 0x00, sizeof(phNxpLs_data));
       uint8_t xx = 0;
 

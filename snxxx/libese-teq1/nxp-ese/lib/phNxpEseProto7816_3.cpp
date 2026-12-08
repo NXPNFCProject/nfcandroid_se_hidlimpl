@@ -417,7 +417,8 @@ static ESESTATUS phNxpEseProto7816_SendSFrame(sFrameInfo_t sFrameData) {
           }
           return ESESTATUS_FAILED;
         }
-        phNxpEse_memcpy(&(p_framebuff[3]), sframeData.p_data, sframeData.len);
+        (void)phNxpEse_memcpy(&(p_framebuff[3]), sframeData.p_data,
+                              sframeData.len);
       }
       pcb_byte |= PH_PROTO_7816_S_BLOCK_REQ; /* PCB */
       pcb_byte |= PH_PROTO_7816_S_END_OF_APDU;
@@ -1162,17 +1163,19 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
                     .sFrameType = RESYNCH_REQ;
               } else {
                 /*If R-NACK with sequence no matching then also reissue frame*/
-                phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
-                                &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
-                                sizeof(phNxpEseProto7816_NextTx_Info_t));
+                (void)phNxpEse_memcpy(
+                    &phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
+                    &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
+                    sizeof(phNxpEseProto7816_NextTx_Info_t));
                 phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
                     SEND_IFRAME;
                 phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.FrameType = IFRAME;
               }
             } else {
-              phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
-                              &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
-                              sizeof(phNxpEseProto7816_NextTx_Info_t));
+              (void)phNxpEse_memcpy(
+                  &phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
+                  &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
+                  sizeof(phNxpEseProto7816_NextTx_Info_t));
               phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
                   SEND_IFRAME;
               phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.FrameType = IFRAME;
@@ -1186,9 +1189,10 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
                      .seqNo == phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx
                                    .IframeInfo.seqNo) &&
                 (phNxpEseProto7816_3_Var.lastSentNonErrorframeType == IFRAME)) {
-              phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
-                              &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
-                              sizeof(phNxpEseProto7816_NextTx_Info_t));
+              (void)phNxpEse_memcpy(
+                  &phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
+                  &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
+                  sizeof(phNxpEseProto7816_NextTx_Info_t));
               phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
                   SEND_IFRAME;
               phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.FrameType = IFRAME;
@@ -1221,9 +1225,9 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
           } else if (phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx.FrameType ==
                      SFRAME) {
             /* Copy the last S frame sent */
-            phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
-                            &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
-                            sizeof(phNxpEseProto7816_NextTx_Info_t));
+            (void)phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
+                                  &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
+                                  sizeof(phNxpEseProto7816_NextTx_Info_t));
           }
           phNxpEseProto7816_3_Var.recoveryCounter++;
         } else {
@@ -1273,9 +1277,9 @@ static ESESTATUS phNxpEseProto7816_DecodeFrame(uint8_t* p_data,
               .sFrameType = RESYNCH_RSP;
           phNxpEseProto7816_3_Var.phNxpEseRx_Cntx.lastRcvdRframeInfo.errCode =
               NO_ERROR;
-          phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
-                          &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
-                          sizeof(phNxpEseProto7816_NextTx_Info_t));
+          (void)phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
+                                &phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
+                                sizeof(phNxpEseProto7816_NextTx_Info_t));
           phNxpEseProto7816_3_Var.phNxpEseProto7816_nextTransceiveState =
               SEND_IFRAME;
           phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx.FrameType = IFRAME;
@@ -1613,9 +1617,9 @@ static ESESTATUS TransceiveProcess(void) {
         break;
     }
     if (ESESTATUS_SUCCESS == status) {
-      phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
-                      &phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
-                      sizeof(phNxpEseProto7816_NextTx_Info_t));
+      (void)phNxpEse_memcpy(&phNxpEseProto7816_3_Var.phNxpEseLastTx_Cntx,
+                            &phNxpEseProto7816_3_Var.phNxpEseNextTx_Cntx,
+                            sizeof(phNxpEseProto7816_NextTx_Info_t));
       status = phNxpEseProto7816_ProcessResponse();
       if (ESESTATUS_NOT_ENOUGH_MEMORY == status ||
           ESESTATUS_INVALID_RECEIVE_LENGTH == status) {
@@ -1972,9 +1976,9 @@ ESESTATUS phNxpEseProto7816_Close(
     }
   }
   phNxpEse_FlushData();
-  phNxpEse_memcpy(pSecureTimerParams,
-                  &phNxpEseProto7816_3_Var.secureTimerParams,
-                  sizeof(phNxpEseProto7816SecureTimer_t));
+  (void)phNxpEse_memcpy(pSecureTimerParams,
+                        &phNxpEseProto7816_3_Var.secureTimerParams,
+                        sizeof(phNxpEseProto7816SecureTimer_t));
   phNxpEseProto7816_3_Var.phNxpEseProto7816_CurrentState =
       PH_NXP_ESE_PROTO_7816_IDLE;
   return status;

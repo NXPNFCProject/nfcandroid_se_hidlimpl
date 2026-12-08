@@ -322,7 +322,7 @@ ESESTATUS phNxpEse_open(phNxpEse_initParams initParams) {
     return ESESTATUS_BUSY;
   }
 
-  phNxpEse_memset(&nxpese_ctxt, 0x00, sizeof(nxpese_ctxt));
+  (void)phNxpEse_memset(&nxpese_ctxt, 0x00, sizeof(nxpese_ctxt));
   phNxpEse_memset(&tPalConfig, 0x00, sizeof(tPalConfig));
 
   NXP_LOG_ESE_D("MW SEAccessKit Version");
@@ -403,7 +403,7 @@ clean_and_return_2:
 #endif
   if (NULL != nxpese_ctxt.pDevHandle) {
     phPalEse_close(nxpese_ctxt.pDevHandle);
-    phNxpEse_memset(&nxpese_ctxt, 0x00, sizeof(nxpese_ctxt));
+    (void)phNxpEse_memset(&nxpese_ctxt, 0x00, sizeof(nxpese_ctxt));
   }
   nxpese_ctxt.EseLibStatus = ESE_STATUS_CLOSE;
   return ESESTATUS_FAILED;
@@ -915,7 +915,8 @@ static int phNxpEse_readPacket(void* pDevHandle, uint8_t* pBuffer,
       phNxpEseProto7816_PCB_bits_t pcb_bits;
       pcb = pBuffer[PH_PROPTO_7816_PCB_OFFSET];
 
-      phNxpEse_memset(&pcb_bits, 0x00, sizeof(phNxpEseProto7816_PCB_bits_t));
+      (void)phNxpEse_memset(&pcb_bits, 0x00,
+                            sizeof(phNxpEseProto7816_PCB_bits_t));
       phNxpEse_memcpy(&pcb_bits, &pcb, sizeof(uint8_t));
 
       /*For I-Frame Only*/

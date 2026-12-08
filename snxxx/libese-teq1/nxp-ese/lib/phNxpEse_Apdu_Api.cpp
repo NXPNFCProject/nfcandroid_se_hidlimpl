@@ -49,7 +49,7 @@ ESESTATUS phNxpEse_7816_Transceive(pphNxpEse_7816_cpdu_t pCmd,
   std::vector<uint8_t> pCmd_data;
   phNxpEse_data pCmdTrans;
   phNxpEse_data pRspTrans;
-  phNxpEse_memset(&pCmdTrans, 0x00, sizeof(phNxpEse_data));
+  (void)phNxpEse_memset(&pCmdTrans, 0x00, sizeof(phNxpEse_data));
   phNxpEse_memset(&pRspTrans, 0x00, sizeof(phNxpEse_data));
 
   if (NULL == pCmd || NULL == pRsp) {
