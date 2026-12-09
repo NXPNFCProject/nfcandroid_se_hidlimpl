@@ -2084,6 +2084,10 @@ tLSC_STATUS Certificate_Verification(Lsc_ImageInfo_t* Os_info,
       uint32_t tag53Len = 0;
       uint8_t len_byte = 0;
       offset = STATIC_CAST_16((uint32_t)offset + 1U);
+      if (!LS_BUF_INDEX_VALID(offset)) {
+        ALOGD("Offset out of bounds after increment");
+        return status;
+      }
       len_byte = Numof_lengthbytes(&read_buf[offset], &tag53Len);
       offset = STATIC_CAST_16((uint64_t)offset + tag53Len + len_byte);
       ALOGD("%s: Verified TAG TAG_CCM_PERMISSION = 0x53", fn);
